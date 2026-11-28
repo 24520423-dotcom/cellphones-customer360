@@ -67,3 +67,13 @@ Update integration URLs to point to its own CRM deployment.
 
 The phone order end-to-end test must be completed after
 deployment.
+
+## 7. Import catalog nhanh bang PowerShell
+
+Tren Windows, tai thu muc goc repository:
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\cv11_import_catalog.ps1" -CsvPath ".\data\seed\cv11_phone_catalog.csv" -Apply
+
+Script chi ket noi WordPress localhost.
+Can WooCommerce REST API key co quyen Read/Write.
+Khong commit Consumer Key hoac Consumer Secret.
