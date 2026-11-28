@@ -25,7 +25,9 @@
   "order_items",
   "items",
   "order_summary",
-  "total_amount"
+  "total_amount",
+  "woocommerce_reference",
+  "woocommerce_grand_total"
  ],
  "fields": [
   {
@@ -153,6 +155,19 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Total Amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "woocommerce_reference",
+   "fieldtype": "Data",
+   "label": "WooCommerce Reference",
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "woocommerce_grand_total",
+   "fieldtype": "Currency",
+   "label": "WooCommerce Grand Total",
    "read_only": 1
   },
   {

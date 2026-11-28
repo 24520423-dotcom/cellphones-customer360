@@ -284,3 +284,38 @@ after_request = ["cellphones_c360.api.access.sanitize_api_error"]
 
 
 auth_hooks = ["cellphones_c360.api.access.require_enabled_api_account"]
+
+
+# CV11 - Website consultation and WooCommerce integration
+fixtures = [
+    {
+        "dt": "Role",
+        "filters": [
+            ["name", "in", [
+                "C360 Website Form Integration",
+                "C360 WooCommerce Integration"
+            ]]
+        ]
+    },
+    {
+        "dt": "Custom Field",
+        "filters": [
+            ["dt", "in", ["CRM Lead", "C360 Source Record"]],
+            ["fieldname", "in", [
+                "custom_interested_product",
+                "custom_consultation_note",
+                "custom_marketing_consent",
+                "custom_consultation_source"
+            ]]
+        ]
+    },
+    {
+        "dt": "Custom DocPerm",
+        "filters": [
+            ["role", "in", [
+                "C360 Website Form Integration",
+                "C360 WooCommerce Integration"
+            ]]
+        ]
+    }
+]
