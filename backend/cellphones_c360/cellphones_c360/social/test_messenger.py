@@ -1,5 +1,8 @@
 import json
 from datetime import timedelta
+from hashlib import sha256
+from hmac import compare_digest
+from secrets import token_hex
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -49,6 +52,30 @@ class TestMessenger(FrappeTestCase):
             "first_name": "Simulated employee", "user_type": "System User", "send_welcome_email": 0,
             "roles": [{"role": role}],
         }).insert().name
+
+    def test_page_access_token_round_trips_without_clipping(self):
+        field = frappe.get_meta("Social Account").get_field("access_token")
+        self.assertEqual((field.fieldtype, field.length), ("Password", 512))
+
+        for length in (214, 512):
+            with self.subTest(length=length):
+                token = token_hex(length // 2)
+                self.account.access_token = token
+                self.account.save()
+                stored = frappe.get_doc("Social Account", self.account.name)
+                self.assertTrue(compare_digest(stored.get_password("access_token"), token))
+                self.assertEqual(stored.access_token, "*" * length)
+                self.assertTrue(compare_digest(stored.get_password("app_secret"), self.secret))
+                self.assertTrue(compare_digest(stored.get_password("verify_token"), self.verify))
+                auth = frappe.db.sql(
+                    """
+                    SELECT encrypted, SHA2(password, 256) = %s
+                    FROM `__Auth`
+                    WHERE doctype = 'Social Account' AND name = %s AND fieldname = 'access_token'
+                    """,
+                    (sha256(token.encode()).hexdigest(), stored.name),
+                )
+                self.assertEqual(auth, ((1, 0),))
 
     def test_webhook_verifies_and_deduplicates(self):
         args = {"hub.mode": "subscribe", "hub.verify_token": self.verify, "hub.challenge": "001234"}

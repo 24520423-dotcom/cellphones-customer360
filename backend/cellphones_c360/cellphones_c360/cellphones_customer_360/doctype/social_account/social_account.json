@@ -78,6 +78,7 @@
       "fieldname": "access_token",
       "label": "Page Access Token",
       "fieldtype": "Password",
+      "length": 512,
       "no_copy": 1
     },
     {
@@ -93,7 +94,7 @@
       "no_copy": 1
     }
   ],
-  "modified": "2026-12-01 12:00:00.000000",
+  "modified": "2026-12-01 19:16:49.000000",
   "owner": "Administrator",
   "permissions": [
     {
