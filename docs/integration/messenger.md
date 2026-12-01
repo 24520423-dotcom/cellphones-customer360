@@ -35,6 +35,10 @@ Callback dùng mẫu `https://<hostname-https>/api/method/cellphones_c360.api.me
 
 Proxy chấp nhận đúng đường dẫn callback và hai phương thức GET/POST. Proxy chuyển đúng query xác minh thành header nội bộ để Verify Token không đi vào URL access log của Frappe. POST chuyển nguyên bytes và chữ ký, giới hạn payload 1 MiB. Request tới `/crm`, `/login`, REST API và RPC quản trị trả HTTP 404 từ proxy. Frappe vẫn phục vụ CRM qua URL nội bộ. Giữ tunnel trỏ vào cổng 8765.
 
+Khi cần theo dõi một lần **Xác minh và lưu**, thêm `--diagnostic-log <tệp-jsonl-cục-bộ>` lúc khởi động proxy. Log ghi giờ UTC, mã request, Cloudflare Ray ID, số trường query, HTTP status, thời gian xử lý và cờ cho biết body có khớp challenge. Proxy không ghi query string, header xác thực, challenge, IP, User-Agent gốc hay nội dung tin nhắn. Có thể bỏ tùy chọn này sau khi chẩn đoán.
+
+GET của Meta có thể chứa thêm tham số. Proxy yêu cầu mỗi tham số `hub.mode`, `hub.verify_token` và `hub.challenge` xuất hiện đúng một lần rồi chỉ chuyển ba giá trị này qua header nội bộ. Kiểm thử có Verify Token qua proxy để tránh ghi query vào access log của Frappe khi gọi thẳng cổng 8000.
+
 ## Meta for Developers
 
 1. Mở ứng dụng **CellphoneS Customer 360**, vào **Use Cases**, phần cấu hình tương tác khách hàng qua Messenger, rồi mở **Webhooks**.
@@ -66,7 +70,7 @@ Reply chỉ gửi text trong 24 giờ tính từ tin nhắn khách gửi gần n
 | Phân quyền | CSKH thấy hàng đợi và hội thoại của mình. Coworker không đọc được hội thoại đã giao người khác. Marketing và Guest bị từ chối |
 | Lead, ticket và hồ sơ | Link yêu cầu xác nhận, Lead lấy nguồn Facebook Messenger, ticket dùng đúng C360 Customer, tab Messenger mở đúng hội thoại |
 | Send API giả lập | Thành công, từ chối, timeout và gửi lại cùng request ID có trạng thái tương ứng. Reply quá 24 giờ bị chặn |
-| Proxy | Login, CRM, API quản trị, query lạ và phương thức khác bị chặn. Callback có GET và POST |
+| Proxy | Login, CRM, API quản trị và phương thức khác bị chặn. Query phụ của GET được bỏ trước khi chuyển tiếp. POST có query bị chặn |
 | Tin nhắn thật | Tester đã đồng ý gửi một tin đánh dấu `[C360-MESSENGER-TEST]`. Nhân viên xác nhận tin vào CRM đúng một lần, gửi một reply từ CRM trong 24 giờ và tester xác nhận đã nhận |
 
 Chạy bộ kiểm thử Messenger trên site riêng có `allow_tests` bật.

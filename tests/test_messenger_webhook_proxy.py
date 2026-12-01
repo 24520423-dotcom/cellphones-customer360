@@ -1,5 +1,8 @@
 import http.client
 import importlib.util
+import io
+import json
+import logging
 import unittest
 from pathlib import Path
 from threading import Thread
@@ -73,7 +76,11 @@ class TestMessengerProxy(unittest.TestCase):
         self.assertEqual(headers["X-C360-Hub-verify-token"], "synthetic")
         self.assertNotIn("Cookie", headers)
         self.assertNotIn("Authorization", headers)
-        self.assertEqual(self.request("GET", path + "&cmd=frappe.auth.get_logged_user")[0], 400)
+        self.assertEqual(self.request("GET", path + "&extra=opaque&cmd=frappe.auth.get_logged_user&")[0], 200)
+        _, request_path, headers, _ = Origin.requests[-1]
+        self.assertEqual(request_path, proxy.WEBHOOK_PATH)
+        self.assertNotIn("cmd", headers)
+        self.assertEqual(self.request("GET", path + "&hub.verify_token=duplicate")[0], 400)
         self.assertEqual(self.request("GET", path.replace("0012", "%0D%0A"))[0], 400)
 
     def test_forwarding_preserves_exact_bytes(self):
@@ -87,3 +94,26 @@ class TestMessengerProxy(unittest.TestCase):
         self.assertEqual(forwarded, payload)
         self.assertEqual(headers["Content-Type"], "application/octet-stream")
         self.assertEqual(headers["Host"], "messenger-ci.localhost")
+
+    def test_diagnostics_exclude_request_and_response_data(self):
+        output = io.StringIO()
+        logger = logging.Logger("messenger_test")
+        logger.addHandler(logging.StreamHandler(output))
+        self.server.diagnostic_logger = logger
+        self.addCleanup(setattr, self.server, "diagnostic_logger", None)
+        query = urlencode({
+            "hub.mode": "subscribe", "hub.verify_token": "synthetic-secret-not-for-logs", "hub.challenge": "0012",
+        })
+        status, _, _ = self.request("GET", proxy.WEBHOOK_PATH + "?" + query, headers={
+            "User-Agent": "facebookexternalhit synthetic-user-agent-data",
+            "Cf-Ray": "0123456789abcdef-SIN",
+        })
+        self.assertEqual(status, 200)
+        entries = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual([row["event"] for row in entries], ["received", "verification_parameters", "responded"])
+        self.assertEqual(len({row["id"] for row in entries}), 1)
+        self.assertEqual(entries[0]["client"], "meta_like")
+        self.assertEqual(entries[-1]["upstream_status"], 200)
+        self.assertTrue(entries[-1]["challenge_matches"])
+        for secret in (query, "synthetic-secret-not-for-logs", "synthetic-user-agent-data", '"0012"'):
+            self.assertNotIn(secret, output.getvalue())
