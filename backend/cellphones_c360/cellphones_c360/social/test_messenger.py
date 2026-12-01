@@ -13,7 +13,7 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 from cellphones_c360.api import merge, messenger_webhook, social_inbox
-from cellphones_c360.permissions import MARKETING, SERVICE
+from cellphones_c360.permissions import MARKETING, OPERATIONS, SERVICE
 from cellphones_c360.social.messenger import CHANNEL, GraphError, digest, graph, signature, store_inbound
 
 
@@ -161,6 +161,69 @@ class TestMessenger(FrappeTestCase):
         self.assertIn(self.conversation, {
             row["name"] for row in social_inbox.get_conversations(search="SIMULATION] Profile")["items"]
         })
+
+    def test_customer_identity_and_inbox_permissions_are_both_required(self):
+        agent = self.employee(SERVICE)
+        coworker = self.employee(SERVICE)
+        operations = self.employee(OPERATIONS)
+        customer = frappe.get_doc({
+            "doctype": "C360 Customer", "customer_name": "[SIMULATION] Restricted profile",
+            "email": f"messenger-customer-{self.key}@example.test",
+        }).insert()
+        with self.assertRaises(frappe.ValidationError):
+            frappe.get_doc({
+                "doctype": "C360 Customer", "customer_name": "[SIMULATION] Duplicate profile",
+                "email": customer.email.upper(),
+            }).insert()
+        self.assertEqual(frappe.db.count("C360 Customer", {"email": customer.email}), 1)
+
+        self.incoming()
+        social_inbox.link_customer(self.conversation, customer.name, verified=True)
+        with self.assertRaises(frappe.ValidationError):
+            social_inbox.assign_conversation(self.conversation, operations)
+        social_inbox.assign_conversation(self.conversation, agent)
+
+        frappe.set_user(agent)
+        detail = social_inbox.get_messages(self.conversation)["conversation"]
+        self.assertIsNone(detail["customer"])
+        self.assertFalse(detail["can_create_ticket"])
+        self.assertFalse(frappe.has_permission("Social Account", "read"))
+        with self.assertRaises(frappe.PermissionError):
+            social_inbox.assign_conversation(self.conversation, coworker)
+        with self.assertRaises(frappe.DoesNotExistError):
+            social_inbox.get_customer_interactions(customer.name)
+        with self.assertRaises(frappe.ValidationError):
+            social_inbox.create_support_ticket(self.conversation, "Synthetic request", "Synthetic details")
+
+        frappe.set_user("Administrator")
+        frappe.get_doc({"doctype": "User Permission", "user": agent, "allow": "C360 Customer",
+                        "for_value": customer.name, "apply_to_all_doctypes": 1}).insert()
+        frappe.set_user(agent)
+        detail = social_inbox.get_messages(self.conversation)["conversation"]
+        self.assertEqual(detail["customer"]["name"], customer.name)
+        self.assertTrue(detail["can_create_ticket"])
+        ticket = social_inbox.create_support_ticket(self.conversation, "Synthetic request", "Synthetic details")["name"]
+        self.assertEqual(frappe.db.get_value("Customer Support Ticket", ticket, "owner"), agent)
+        history = social_inbox.get_customer_interactions(customer.name)["items"]
+        self.assertEqual([row["name"] for row in history], [self.conversation])
+
+        frappe.set_user(coworker)
+        with self.assertRaises(frappe.DoesNotExistError):
+            social_inbox.update_status(self.conversation, "Resolved")
+
+    def test_message_and_conversation_identity_are_scoped_by_page(self):
+        other_page = frappe.get_doc({
+            "doctype": "Social Account", "account_name": "[SIMULATION] Other Page",
+            "page_id": str(uuid4().int), "is_simulation": 1, "is_active": 1,
+        }).insert()
+        for page in (self.account.name, other_page.name):
+            for _ in range(2):
+                store_inbound(page, self.psid, self.key, now_datetime(), {"text": "[SIMULATION] Exact replay"})
+            conversation = digest(page, self.psid)
+            messages = social_inbox.get_messages(conversation)
+            self.assertEqual(len(messages["items"]), 1)
+            self.assertEqual(messages["conversation"]["unread_count"], 1)
+            self.assertIsNone(messages["conversation"]["customer"])
 
     def test_verified_merge_moves_social_history(self):
         self.incoming()

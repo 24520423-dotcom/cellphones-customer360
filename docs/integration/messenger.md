@@ -96,7 +96,18 @@ bench --site messenger-ci.localhost run-tests --module cellphones_c360.social.te
 - Qua HTTP trên site riêng, 6 callback giống nhau gửi đồng thời đều trả 200 trong vòng một giây và tạo một tin nhắn chưa đọc. Đăng nhập qua HTTP, xác nhận liên kết và đọc lịch sử Customer 360 đều hoạt động.
 - Trên Edge với dữ liệu mô phỏng, đã mở Social Inbox từ CRM, mở tin nhắn đến và mở tab Messenger của hồ sơ Customer 360 liên kết.
 - Qua URL HTTPS, proxy chặn trang CRM, đăng nhập và API quản trị bằng HTTP 404. Xác minh với Verify Token sai trả HTTP 403.
-- Kiểm thử với Page thật cần cấu hình tài khoản, đăng ký webhook Meta và xác nhận của tester theo kịch bản ở trên.
+
+### Kiểm thử thực tế với Page Nàng Thơ
+
+Ngày 01/12/2026, người vận hành xác nhận tin Facebook Messenger đến Social Inbox, tin trả lời từ CRM đến tài khoản Messenger thử nghiệm và tên Facebook hiển thị đúng. Đối chiếu trên CRM có bản ghi `Received` và `Sent` kèm mã tin nhắn Meta, hội thoại đã có tên hiển thị và tài khoản Page đang ở trạng thái `Connected`.
+
+### Rà soát nghiệp vụ với dữ liệu mô phỏng
+
+- Trên Edge với site thử, đã chạy Link Customer có xác nhận, Create Lead, Create Support Ticket, phân công nhân viên, đổi trạng thái và mở hội thoại từ lịch sử Messenger của Customer 360. Đối chiếu dữ liệu xác nhận Lead có nguồn Messenger và Ticket gắn với đúng hồ sơ khách hàng.
+- Social Inbox dùng Dialog hiện tại của Frappe UI. Khi tab đang mở, Inbox tự cập nhật mỗi 20 giây. Tin đến mở lại hội thoại đã xử lý và giữ trạng thái chưa đọc khi khung chat bị ẩn trên màn hình nhỏ.
+- Sáu callback giống nhau chạy đồng thời tạo một tin và tăng chưa đọc một lần. Kiểm thử xác nhận PSID và mã tin nhắn theo từng Page, tìm khách hàng theo email đã chuẩn hóa, tạo lại Lead trả về Lead của hội thoại hiện có.
+- Kiểm thử xác nhận giới hạn quyền theo vai trò, phân công và quyền đọc hồ sơ Customer 360. Yêu cầu Guest vào Inbox, yêu cầu ghi thiếu CSRF và truy cập trực tiếp bản ghi Social Message từ vai trò CSKH đều bị từ chối.
+- Đạt 12 ca Frappe Messenger, 356 ca giao diện CRM và 10 ca proxy/WooCommerce. Sau đợt rà soát, DNS công khai trả `NXDOMAIN` cho hostname Quick Tunnel đã dùng khi xác minh Meta. Kiểm thử nghiệp vụ trong đợt này chạy trên site riêng.
 
 ## Tệp và giới hạn
 

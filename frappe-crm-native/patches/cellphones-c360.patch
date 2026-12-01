@@ -6064,3 +6064,186 @@ index 1fed8ab..c2b1efb 100644
 -- 
 2.47.3
 
+From 20965acec03a29808377725932d53305795735e4 Mon Sep 17 00:00:00 2001
+From: CellphoneS C360 <release@example.test>
+Date: Tue, 1 Dec 2026 16:05:28 +0000
+Subject: [PATCH] fix: render native Social Inbox dialogs and preserve unread
+ messages
+
+---
+ .../SocialInbox/ConversationActions.vue       | 27 ++++++++------
+ frontend/src/pages/SocialInbox.vue            | 36 ++++++++++++++-----
+ 2 files changed, 45 insertions(+), 18 deletions(-)
+
+diff --git a/frontend/src/components/SocialInbox/ConversationActions.vue b/frontend/src/components/SocialInbox/ConversationActions.vue
+index 655f3c5..66f67ae 100644
+--- a/frontend/src/components/SocialInbox/ConversationActions.vue
++++ b/frontend/src/components/SocialInbox/ConversationActions.vue
+@@ -1,10 +1,13 @@
+ <template>
+   <Dialog
+     :model-value="Boolean(action)"
+-    :options="{ title, size: 'lg' }"
++    :title="title"
++    size="lg"
++    :dismissible="!busy"
++    :show-close-button="!busy"
+     @update:model-value="!$event && !busy && $emit('close')"
+   >
+-    <template #body-content>
++    <template #default>
+       <form v-if="action" id="social-conversation-action" class="space-y-4" @submit.prevent="submit">
+         <template v-if="action === 'link'">
+           <FormControl v-model="search" :label="__('Find a Customer 360 profile')" :placeholder="__('Name, phone, email or ID')" />
+@@ -36,8 +39,10 @@
+       </form>
+     </template>
+     <template #actions>
+-      <Button :label="__('Cancel')" :disabled="busy" @click="$emit('close')" />
+-      <Button variant="solid" type="submit" form="social-conversation-action" :label="title" :loading="busy" :disabled="!valid" />
++      <div class="flex flex-wrap justify-end gap-2">
++        <Button :label="__('Cancel')" :disabled="busy" @click="$emit('close')" />
++        <Button variant="solid" type="submit" form="social-conversation-action" :label="title" :loading="busy" :disabled="!valid" />
++      </div>
+     </template>
+   </Dialog>
+ </template>
+@@ -88,30 +93,32 @@ watch(() => props.action, () => {
+   description.value = ''
+   category.value = 'Other'
+   priority.value = 'Medium'
++  searching.value = false
+   error.value = ''
+ })
+ watch(customer, () => { verified.value = false })
+-watch(search, () => {
++watch(search, value => {
+   customer.value = ''
+   searchResult.value = []
++  searching.value = Boolean(value.trim() && props.action === 'link')
++  error.value = ''
+ })
+ watchDebounced(search, async (value, _previous, onCleanup) => {
+   if (!value.trim() || props.action !== 'link') return
+   let current = true
+   onCleanup(() => { current = false })
+-  searching.value = true
+-  error.value = ''
++  const isCurrent = () => current && search.value === value && props.action === 'link'
+   try {
+     const result = await frappeRequest({
+       url: 'cellphones_c360.api.customer360.list_customers',
+       method: 'GET',
+       params: { search: value.trim(), page_size: 10 },
+     })
+-    if (current && search.value === value && props.action === 'link') searchResult.value = result.items
++    if (isCurrent()) searchResult.value = result.items
+   } catch (err) {
+-    if (current) error.value = customerError(err, 'Unable to search customer profiles.', __)
++    if (isCurrent()) error.value = customerError(err, 'Unable to search customer profiles.', __)
+   } finally {
+-    if (current) searching.value = false
++    if (isCurrent()) searching.value = false
+   }
+ }, { debounce: 300 })
+ 
+diff --git a/frontend/src/pages/SocialInbox.vue b/frontend/src/pages/SocialInbox.vue
+index c2b1efb..d5b8b79 100644
+--- a/frontend/src/pages/SocialInbox.vue
++++ b/frontend/src/pages/SocialInbox.vue
+@@ -128,7 +128,7 @@
+         :aria-label="__('Customer Details')"
+       >
+         <div class="mb-4 flex items-center gap-2">
+-          <Button class="xl:hidden" icon="arrow-left" :aria-label="__('Back to conversation')" @click="mobilePanel = 'conversation'" />
++          <Button class="xl:hidden" icon="arrow-left" :aria-label="__('Back to conversation')" @click="open(selected)" />
+           <h2 class="text-base font-semibold text-ink-gray-9">{{ __('Customer Details') }}</h2>
+         </div>
+         <p v-if="!conversation" class="text-sm text-ink-gray-5">{{ __('Choose a conversation to view customer details.') }}</p>
+@@ -240,6 +240,7 @@ let listRequest = 0
+ let messageRequest = 0
+ let draftAttempt = null
+ let timer
++let polling = false
+ 
+ function showError(err, fallback) {
+   error.value = customerError(err, fallback, __)
+@@ -266,7 +267,11 @@ async function loadList(targetPage = page.value, quiet = false) {
+ 
+ function open(name) {
+   mobilePanel.value = 'conversation'
+-  router.replace({ query: { conversation: name } })
++  if (selected.value === name) {
++    loadConversation({ jump: true })
++  } else {
++    router.replace({ query: { conversation: name } })
++  }
+ }
+ 
+ async function loadConversation({ jump = false, quiet = false } = {}) {
+@@ -291,7 +296,8 @@ async function loadConversation({ jump = false, quiet = false } = {}) {
+     }
+     await nextTick()
+     if (feed.value && (jump || atEnd)) feed.value.scrollTop = feed.value.scrollHeight
+-    if (result.conversation.unread_count && document.visibilityState === 'visible' && name === selected.value) {
++    if (result.conversation.unread_count && document.visibilityState === 'visible'
++        && feed.value?.getClientRects().length && pending === messageRequest && name === selected.value) {
+       const state = await socialRequest('mark_as_read', { conversation: name, through: result.conversation.received_count }, true)
+       if (pending === messageRequest && name === selected.value) {
+         const row = conversations.value.find(item => item.name === name)
+@@ -335,10 +341,21 @@ async function loadOlder() {
+ }
+ 
+ async function refresh(quiet = false) {
+-  if (!quiet) error.value = ''
+   if (loadingOlder.value) return
+-  if (quiet && (document.visibilityState !== 'visible' || loadingOlder.value || sending.value || changing.value || action.value)) return
+-  await Promise.all([loadList(page.value, quiet), loadConversation({ quiet })])
++  if (quiet && (document.visibilityState !== 'visible' || polling || loadingList.value
++      || loadingMessages.value || sending.value || changing.value || action.value)) return
++  if (!quiet) error.value = ''
++  if (quiet) polling = true
++  try {
++    await loadList(page.value, quiet)
++    await loadConversation({ quiet })
++  } finally {
++    if (quiet) polling = false
++  }
++}
++
++function refreshWhenVisible() {
++  return refresh(true)
+ }
+ 
+ function failureText(failure) {
+@@ -402,7 +419,8 @@ async function send() {
+         notice.value = result.failure ? failureText(result.failure) : __('Delivery is unconfirmed. Check Messenger before sending again.')
+       }
+     }
+-    await Promise.all([loadList(), loadConversation({ jump: true })])
++    await loadList()
++    await loadConversation({ jump: true })
+   } catch (err) {
+     if (name === selected.value) showError(err, 'Unable to submit the reply. Refresh to check its delivery status.')
+   } finally {
+@@ -433,7 +451,8 @@ watch([channel, statusFilter, assigneeFilter], () => loadList(1))
+ 
+ onMounted(async () => {
+   loadList(1)
+-  timer = window.setInterval(() => refresh(true), 20000)
++  timer = window.setInterval(refreshWhenVisible, 20000)
++  document.addEventListener('visibilitychange', refreshWhenVisible)
+   try {
+     const access = await socialRequest('get_access', { include_employees: 1 })
+     employees.value = access.employees
+@@ -443,6 +462,7 @@ onMounted(async () => {
+ })
+ onUnmounted(() => {
+   window.clearInterval(timer)
++  document.removeEventListener('visibilitychange', refreshWhenVisible)
+   ++listRequest
+   ++messageRequest
+ })
+-- 
+2.47.3
+

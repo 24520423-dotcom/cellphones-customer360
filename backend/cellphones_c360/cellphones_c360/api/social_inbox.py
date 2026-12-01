@@ -223,7 +223,7 @@ def mark_as_read(conversation, through):
 @frappe.whitelist(methods=["POST"])
 def assign_conversation(conversation, assigned_to=""):
     doc = _conversation(conversation, lock=True)
-    manager, _ = _access()
+    manager = _access()[0]
     if not manager and assigned_to not in ("", frappe.session.user):
         frappe.throw(_("You can only assign this conversation to yourself."), frappe.PermissionError)
     if assigned_to and not any(row.name == assigned_to for row in _employees(manager)):
