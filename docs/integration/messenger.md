@@ -80,6 +80,7 @@ bench --site messenger-ci.localhost run-tests --module cellphones_c360.social.te
 - Đạt 5 ca Messenger trên Frappe, 3 ca proxy, 6 ca WooCommerce và 356 ca frontend native trên bản build kết hợp Loyalty.
 - Đạt 15 ca hồi quy Frappe về CSKH và phân quyền, Ticket, CRM Lead, gộp hồ sơ và timeline. Site riêng dùng metadata quyền từ môi trường hiện có và các fixture hệ thống cần cho CRM.
 - Qua HTTP trên site riêng, 6 callback giống nhau gửi đồng thời đều trả 200 trong vòng một giây và tạo một tin nhắn chưa đọc. Đăng nhập qua HTTP, xác nhận liên kết và đọc lịch sử Customer 360 đều hoạt động.
+- Trên Edge với dữ liệu mô phỏng, đã mở Social Inbox từ CRM, mở tin nhắn đến và mở tab Messenger của hồ sơ Customer 360 liên kết.
 - Qua URL HTTPS, proxy chặn trang CRM, đăng nhập và API quản trị bằng HTTP 404. Xác minh với Verify Token sai trả HTTP 403.
 - Kiểm thử với Page thật cần cấu hình tài khoản, đăng ký webhook Meta và xác nhận của tester theo kịch bản ở trên.
 
