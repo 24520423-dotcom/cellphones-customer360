@@ -1,0 +1,166 @@
+import base64
+import copy
+import hmac
+import importlib.util
+import json
+from pathlib import Path
+import sys
+from types import ModuleType, SimpleNamespace
+from unittest import TestCase, main
+from unittest.mock import Mock, patch
+
+
+class ValidationError(Exception):
+    pass
+
+
+class PermissionError(Exception):
+    pass
+
+
+def throw(message, exc=ValidationError):
+    raise exc(message)
+
+
+frappe = ModuleType("frappe")
+frappe._ = str
+frappe.throw = throw
+frappe.PermissionError = PermissionError
+frappe.whitelist = lambda **options: lambda func: func
+
+intake = ModuleType("cellphones_c360.api.intake")
+intake.process_records = Mock()
+customer = ModuleType(
+    "cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer"
+)
+customer.lock_customer_identity_writes = Mock()
+customer.normalize_email = str.lower
+customer.normalize_phone = lambda value: value
+
+path = Path(__file__).resolve().parents[1] / "backend/cellphones_c360/cellphones_c360/api/woocommerce.py"
+spec = importlib.util.spec_from_file_location("woocommerce_cv11", path)
+woo = importlib.util.module_from_spec(spec)
+with patch.dict(sys.modules, {module.__name__: module for module in (frappe, intake, customer)}):
+    spec.loader.exec_module(woo)
+
+
+class WooCommerceTest(TestCase):
+    def setUp(self):
+        self.payload = {
+            "id": 314, "date_created": "2026-11-28T16:30:00", "currency": "VND",
+            "payment_method": "cod", "date_paid": "2026-11-28T16:30:01", "status": "completed",
+            "total": "150000", "billing": {
+                "first_name": "Nguyen", "last_name": "An", "email": "AN@example.test", "phone": "0901234567",
+            },
+            "line_items": [{"product_id": 19, "name": "Adapter", "quantity": 2, "total": "120000"}],
+            "shipping_lines": [{"method_id": "flat_rate"}],
+        }
+        self.secret = "test-secret"
+        frappe.conf = {
+            "c360_woocommerce_webhook_secret": self.secret,
+            "c360_woocommerce_integration_user": "integration@example.test",
+        }
+        frappe.db = Mock()
+        frappe.set_user = Mock()
+        frappe.session = SimpleNamespace(user="Guest")
+        frappe.has_permission = Mock()
+        frappe.get_doc = Mock()
+        frappe.get_doc.return_value = SimpleNamespace(
+            name="ORD-00001", flags=SimpleNamespace(), insert=Mock(), check_permission=Mock(),
+        )
+        intake.process_records.reset_mock()
+        intake.process_records.return_value = {"items": [{"status": "Created", "customer": "CUST-1"}]}
+        customer.lock_customer_identity_writes.reset_mock()
+
+    def request(self, payload, topic="order.created", tamper=False):
+        raw = json.dumps(payload).encode()
+        signature = base64.b64encode(hmac.digest(self.secret.encode(), raw, "sha256")).decode()
+        frappe.request = SimpleNamespace(
+            headers={"X-WC-Webhook-Topic": topic, "X-WC-Webhook-Signature": signature},
+            get_data=lambda: raw + (b" " if tamper else b""),
+            content_length=len(raw),
+            mimetype="application/json",
+        )
+
+    def test_signed_cod_maps_and_creates_order(self):
+        self.request(self.payload)
+        frappe.db.get_value.side_effect = [1, None]
+        self.assertEqual(woo.order_created(), {"status": "created", "order": "ORD-00001"})
+        source = intake.process_records.call_args.args[0][0]
+        order = frappe.get_doc.call_args.args[0]
+        self.assertEqual(source["source_record_id"], "woocommerce:314")
+        self.assertEqual(source["email"], "an@example.test")
+        self.assertEqual(order["customer"], "CUST-1")
+        self.assertEqual(order["woocommerce_reference"], source["source_record_id"])
+        self.assertEqual(order["woocommerce_grand_total"], "150000")
+        self.assertEqual(order["order_status"], "Draft")
+        self.assertEqual(order["payment_method"], "COD")
+        self.assertEqual(order["payment_status"], "Unpaid")
+        self.assertNotIn("paid_at", order)
+        self.assertEqual(order["fulfillment_method"], "Delivery")
+        self.assertEqual(order["items"], [
+            {"product_code": "19", "product_name": "Adapter", "quantity": 2, "unit_price": 60000},
+        ])
+        frappe.get_doc.return_value.insert.assert_called_once_with()
+        customer.lock_customer_identity_writes.assert_called_once_with()
+        self.assertEqual([call.args[0] for call in frappe.set_user.call_args_list], [
+            "integration@example.test", "Guest",
+        ])
+
+    def test_replay_skips_intake_and_insert(self):
+        self.request(self.payload)
+        frappe.db.get_value.side_effect = [1, "ORD-00001"]
+        self.assertEqual(woo.order_created(), {"status": "replay", "order": "ORD-00001"})
+        intake.process_records.assert_not_called()
+        frappe.get_doc.return_value.insert.assert_not_called()
+
+    def test_review_then_linked_replay(self):
+        self.request(self.payload)
+        frappe.db.get_value.side_effect = [1, None, 1, None]
+        intake.process_records.side_effect = [
+            {"items": [{"status": "Needs Review", "source_document": "SRC-1"}]},
+            {"items": [{"status": "Linked", "customer": "CUST-2"}]},
+        ]
+        try:
+            self.assertEqual(woo.order_created(), {"status": "needs_review", "source_document": "SRC-1"})
+            frappe.get_doc.assert_not_called()
+            self.assertEqual(woo.order_created()["status"], "created")
+            self.assertEqual(frappe.get_doc.call_args.args[0]["customer"], "CUST-2")
+        finally:
+            intake.process_records.side_effect = None
+
+    def test_signature_covers_exact_body(self):
+        self.request(self.payload, tamper=True)
+        with self.assertRaises(PermissionError):
+            woo.order_created()
+        frappe.db.get_value.assert_not_called()
+        frappe.set_user.assert_not_called()
+
+    def test_ping_requires_signature_and_skips_database(self):
+        self.request({"ping": True}, topic="c360.ping")
+        self.assertEqual(woo.order_created(), {"status": "ok"})
+        self.request({"ping": True}, topic="c360.ping", tamper=True)
+        with self.assertRaises(PermissionError):
+            woo.order_created()
+        frappe.db.get_value.assert_not_called()
+
+    def test_rejects_invalid_data_and_topic_before_database(self):
+        for field, value in (("currency", "USD"), ("id", True), ("billing", {}),
+                             ("date_created", "yesterday"), ("total", "NaN"), ("line_items", [])):
+            with self.subTest(field=field):
+                self.request({**self.payload, field: value})
+                with self.assertRaises(ValidationError):
+                    woo.order_created()
+        invalid_quantity = copy.deepcopy(self.payload)
+        invalid_quantity["line_items"][0]["quantity"] = 0
+        self.request(invalid_quantity)
+        with self.assertRaises(ValidationError):
+            woo.order_created()
+        self.request(self.payload, topic="order.updated")
+        with self.assertRaises(ValidationError):
+            woo.order_created()
+        frappe.db.get_value.assert_not_called()
+
+
+if __name__ == "__main__":
+    main()

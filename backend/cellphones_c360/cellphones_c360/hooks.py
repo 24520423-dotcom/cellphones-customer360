@@ -287,10 +287,43 @@ auth_hooks = ["cellphones_c360.api.access.require_enabled_api_account"]
 
 
 # Phase 2: idempotent schema sync after installing / migrating the custom app.
-after_install = "cellphones_c360.setup_cv2.ensure_custom_fields"
-after_migrate = "cellphones_c360.setup_cv2.ensure_custom_fields"
+after_install = ["cellphones_c360.setup_cv2.ensure_custom_fields", "cellphones_c360.complaint_setup.install"]
+after_migrate = ["cellphones_c360.setup_cv2.ensure_custom_fields", "cellphones_c360.complaint_setup.install"]
 
 # Prevent linking a CRM Deal to a different customer from its linked Lead.
 doc_events = {
     "CRM Deal": {"validate": "cellphones_c360.link_validation.validate_deal_customer"},
 }
+# CV11 - Website consultation and WooCommerce integration
+fixtures = [
+    {
+        "dt": "Role",
+        "filters": [
+            ["name", "in", [
+                "C360 Website Form Integration",
+                "C360 WooCommerce Integration"
+            ]]
+        ]
+    },
+    {
+        "dt": "Custom Field",
+        "filters": [
+            ["dt", "in", ["CRM Lead", "C360 Source Record"]],
+            ["fieldname", "in", [
+                "custom_interested_product",
+                "custom_consultation_note",
+                "custom_marketing_consent",
+                "custom_consultation_source"
+            ]]
+        ]
+    },
+    {
+        "dt": "Custom DocPerm",
+        "filters": [
+            ["role", "in", [
+                "C360 Website Form Integration",
+                "C360 WooCommerce Integration"
+            ]]
+        ]
+    }
+]

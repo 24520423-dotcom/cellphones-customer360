@@ -41,6 +41,16 @@ class CustomerOrder(Document):
         super().check_if_latest()
 
     def validate(self):
+        if self.meta.has_field("woocommerce_reference"):
+            previous = self.get_doc_before_save()
+            self.woocommerce_reference = self.get("woocommerce_reference") or None
+            if previous or not self.flags.woocommerce_import:
+                old_reference = previous.get("woocommerce_reference") if previous else None
+                old_total = previous.get("woocommerce_grand_total") if previous else None
+                if self.woocommerce_reference != (old_reference or None) or (
+                    flt(self.get("woocommerce_grand_total")) != flt(old_total)
+                ):
+                    frappe.throw(_("WooCommerce order fields are managed by the integration."))
         if self.has_value_changed("customer"):
             check_customer_link(self.customer)
         if self.meta.has_field("fulfillment_owner"):

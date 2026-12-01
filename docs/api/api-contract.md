@@ -263,6 +263,13 @@ Form chuẩn Frappe Desk dùng ORM của `Customer Order` để lưu `items`, `c
 
 Danh sách, form chuẩn và controller đã kiểm thử. Xem [Orders](../integration/customer-orders.md) và [After-sales](../integration/after-sales.md).
 
+### 7.1 WooCommerce Order Created
+
+`POST /api/method/cellphones_c360.api.woocommerce.order_created` nhận WooCommerce REST order JSON, topic `order.created` trong `X-WC-Webhook-Topic`. `X-WC-Webhook-Signature` là Base64 của HMAC-SHA256 trên body gốc. Cấu hình một cửa hàng VND trên mỗi site.
+
+HTTP 200 trả `message.status` là `created` hoặc `replay`, kèm mã Customer Order trong `message.order`. Nếu cần xác minh khách hàng, trả `needs_review` và `message.source_document`; gửi lại sau khi xử lý Customer Intake. Chữ ký thiếu hoặc sai trả HTTP 403. Ping có chữ ký từ plugin trả `ok`. Xem [cài đặt và mapping CV11](../integration/woocommerce.md).
+
+
 ## 8. Dashboard và Analytics
 
 `GET /api/method/cellphones_c360.api.analytics.get_access` cho biết quyền đọc nhóm KPI. `GET /api/method/cellphones_c360.api.analytics.get_analytics_overview` nhận `period` (`all`, `7d`, `30d`, `90d`) hoặc cặp `from_date`, `to_date` định dạng YYYY-MM-DD. `activities=1` yêu cầu danh sách hoạt động gần đây trong quyền đọc. Xem [công thức và kỳ đo KPI](../design/kpi-definition.md).
