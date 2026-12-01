@@ -5191,3 +5191,814 @@ index f2a0bd0..6d5e7b9 100644
 -- 
 2.47.3
 
+From ab46a6868698ad065fec0dc6c92c6389c23ffa59 Mon Sep 17 00:00:00 2001
+From: CellphoneS <release@example.test>
+Date: Tue, 1 Dec 2026 09:47:39 +0000
+Subject: [PATCH] feat: add Messenger Social Inbox to native CRM
+
+---
+ .../src/components/Layouts/AppSidebar.vue     |  12 +
+ .../SocialInbox/ConversationActions.vue       | 140 ++++++
+ .../SocialInbox/CustomerMessenger.vue         |  67 +++
+ frontend/src/components/SocialInbox/api.js    |  13 +
+ frontend/src/pages/Customer360Detail.vue      |  13 +
+ frontend/src/pages/SocialInbox.vue            | 434 ++++++++++++++++++
+ frontend/src/router.js                        |  13 +-
+ 7 files changed, 691 insertions(+), 1 deletion(-)
+ create mode 100644 frontend/src/components/SocialInbox/ConversationActions.vue
+ create mode 100644 frontend/src/components/SocialInbox/CustomerMessenger.vue
+ create mode 100644 frontend/src/components/SocialInbox/api.js
+ create mode 100644 frontend/src/pages/SocialInbox.vue
+
+diff --git a/frontend/src/components/Layouts/AppSidebar.vue b/frontend/src/components/Layouts/AppSidebar.vue
+index 73116be..f02d32f 100644
+--- a/frontend/src/components/Layouts/AppSidebar.vue
++++ b/frontend/src/components/Layouts/AppSidebar.vue
+@@ -297,6 +297,12 @@ const ordersAccess = createC360Resource({
+   auto: true,
+ })
+ 
++const socialInboxAccess = createC360Resource({
++  url: 'cellphones_c360.api.social_inbox.get_access',
++  method: 'GET',
++  auto: true,
++})
++
+ const allViews = computed(() => {
+   let _views = [
+     {
+@@ -321,6 +327,12 @@ const allViews = computed(() => {
+         key: 'Customer360',
+         to: { name: 'Customer360' },
+       },
++      ...(socialInboxAccess.data?.can_read ? [{
++        label: 'Social Inbox',
++        icon: 'lucide-messages-square',
++        key: 'SocialInbox',
++        to: { name: 'SocialInbox' },
++      }] : []),
+       ...(ordersAccess.data?.canRead ? [{
+         label: 'Orders',
+         icon: 'lucide-package',
+diff --git a/frontend/src/components/SocialInbox/ConversationActions.vue b/frontend/src/components/SocialInbox/ConversationActions.vue
+new file mode 100644
+index 0000000..655f3c5
+--- /dev/null
++++ b/frontend/src/components/SocialInbox/ConversationActions.vue
+@@ -0,0 +1,140 @@
++<template>
++  <Dialog
++    :model-value="Boolean(action)"
++    :options="{ title, size: 'lg' }"
++    @update:model-value="!$event && !busy && $emit('close')"
++  >
++    <template #body-content>
++      <form v-if="action" id="social-conversation-action" class="space-y-4" @submit.prevent="submit">
++        <template v-if="action === 'link'">
++          <FormControl v-model="search" :label="__('Find a Customer 360 profile')" :placeholder="__('Name, phone, email or ID')" />
++          <p v-if="searching" class="text-sm text-ink-gray-5">{{ __('Searching…') }}</p>
++          <p v-else-if="search.trim() && !searchResult.length" class="text-sm text-ink-gray-5">{{ __('No matching profiles.') }}</p>
++          <fieldset v-if="searchResult.length" class="max-h-56 divide-y divide-outline-gray-1 overflow-auto rounded border border-outline-gray-2">
++            <legend class="sr-only">{{ __('Choose a customer profile') }}</legend>
++            <label v-for="item in searchResult" :key="item.customer_id" class="flex cursor-pointer items-start gap-2 p-2 text-sm">
++              <input v-model="customer" type="radio" name="social-customer" :value="item.customer_id" />
++              <span>
++                <span class="font-medium text-ink-gray-8">{{ item.display_name }}</span>
++                <span class="block text-xs text-ink-gray-5">{{ item.customer_id }} {{ item.phone_masked }}</span>
++              </span>
++            </label>
++          </fieldset>
++          <Checkbox v-model="verified" :label="__('I verified that this Messenger user matches the selected customer.')" />
++        </template>
++        <template v-else-if="action === 'lead'">
++          <FormControl v-model="firstName" :label="__('First name')" :required="true" :maxlength="100" />
++          <FormControl v-model="lastName" :label="__('Last name')" :maxlength="100" />
++        </template>
++        <template v-else>
++          <FormControl v-model="subject" :label="__('Subject')" :required="true" :maxlength="140" />
++          <FormControl v-model="category" type="select" :label="__('Ticket type')" :options="categories" />
++          <FormControl v-model="priority" type="select" :label="__('Priority')" :options="priorities" />
++          <FormControl v-model="description" type="textarea" :label="__('Description')" :required="true" :maxlength="2000" />
++        </template>
++        <p v-if="error" role="alert" class="text-sm text-ink-red-4">{{ error }}</p>
++      </form>
++    </template>
++    <template #actions>
++      <Button :label="__('Cancel')" :disabled="busy" @click="$emit('close')" />
++      <Button variant="solid" type="submit" form="social-conversation-action" :label="title" :loading="busy" :disabled="!valid" />
++    </template>
++  </Dialog>
++</template>
++
++<script setup>
++import { Button, Checkbox, Dialog, FormControl, frappeRequest } from 'frappe-ui'
++import { computed, ref, watch } from 'vue'
++import { watchDebounced } from '@vueuse/core'
++import { customerError } from '@/components/Customer360/errors'
++import { socialRequest } from './api'
++
++const props = defineProps({
++  action: { type: String, default: '' },
++  conversation: { type: Object, required: true },
++})
++const emit = defineEmits(['close', 'saved'])
++const titles = { link: 'Link Customer', lead: 'Create Lead', ticket: 'Create Support Ticket' }
++const categories = ['Other', 'Complaint', 'Technical Support'].map(value => ({ value, label: __(value) }))
++const priorities = ['Low', 'Medium', 'High', 'Urgent'].map(value => ({ value, label: __(value) }))
++const title = computed(() => __(titles[props.action] || 'Conversation'))
++const search = ref('')
++const customer = ref('')
++const searchResult = ref([])
++const searching = ref(false)
++const verified = ref(false)
++const firstName = ref('')
++const lastName = ref('')
++const subject = ref('')
++const description = ref('')
++const category = ref('Other')
++const priority = ref('Medium')
++const busy = ref(false)
++const error = ref('')
++const valid = computed(() => {
++  if (props.action === 'link') return Boolean(customer.value && verified.value)
++  if (props.action === 'lead') return Boolean(firstName.value.trim())
++  return Boolean(subject.value.trim() && description.value.trim())
++})
++
++watch(() => props.action, () => {
++  search.value = ''
++  searchResult.value = []
++  customer.value = ''
++  verified.value = false
++  firstName.value = props.conversation.display_name || ''
++  lastName.value = ''
++  subject.value = ''
++  description.value = ''
++  category.value = 'Other'
++  priority.value = 'Medium'
++  error.value = ''
++})
++watch(customer, () => { verified.value = false })
++watch(search, () => {
++  customer.value = ''
++  searchResult.value = []
++})
++watchDebounced(search, async (value, _previous, onCleanup) => {
++  if (!value.trim() || props.action !== 'link') return
++  let current = true
++  onCleanup(() => { current = false })
++  searching.value = true
++  error.value = ''
++  try {
++    const result = await frappeRequest({
++      url: 'cellphones_c360.api.customer360.list_customers',
++      method: 'GET',
++      params: { search: value.trim(), page_size: 10 },
++    })
++    if (current && search.value === value && props.action === 'link') searchResult.value = result.items
++  } catch (err) {
++    if (current) error.value = customerError(err, 'Unable to search customer profiles.', __)
++  } finally {
++    if (current) searching.value = false
++  }
++}, { debounce: 300 })
++
++async function submit() {
++  if (!valid.value || busy.value) return
++  const action = props.action
++  const actions = {
++    link: ['link_customer', { customer: customer.value, verified: verified.value }],
++    lead: ['create_lead', { first_name: firstName.value, last_name: lastName.value }],
++    ticket: ['create_support_ticket', {
++      subject: subject.value, description: description.value, ticket_type: category.value, priority: priority.value,
++    }],
++  }
++  const [method, params] = actions[action]
++  error.value = ''
++  busy.value = true
++  try {
++    const result = await socialRequest(method, { conversation: props.conversation.name, ...params }, true)
++    emit('saved', action, result)
++  } catch (err) {
++    error.value = customerError(err, 'Unable to save this action.', __)
++  } finally {
++    busy.value = false
++  }
++}
++</script>
+diff --git a/frontend/src/components/SocialInbox/CustomerMessenger.vue b/frontend/src/components/SocialInbox/CustomerMessenger.vue
+new file mode 100644
+index 0000000..b3c6b3a
+--- /dev/null
++++ b/frontend/src/components/SocialInbox/CustomerMessenger.vue
+@@ -0,0 +1,67 @@
++<template>
++  <section class="space-y-3">
++    <div v-if="error" role="alert" class="flex items-center gap-3 text-sm text-ink-red-4">
++      {{ error }}
++      <Button :label="__('Retry')" @click="load(page)" />
++    </div>
++    <p v-else-if="loading" class="text-sm text-ink-gray-5">{{ __('Loading Messenger interactions…') }}</p>
++    <p v-else-if="!items.length" class="text-sm text-ink-gray-5">{{ __('No linked Messenger conversations.') }}</p>
++    <ul v-else class="divide-y divide-outline-gray-2 rounded-lg border border-outline-gray-2">
++      <li v-for="conversation in items" :key="conversation.name">
++        <RouterLink
++          :to="{ name: 'SocialInbox', query: { conversation: conversation.name } }"
++          class="flex flex-wrap items-center gap-3 p-3 hover:bg-surface-gray-2"
++        >
++          <Avatar size="sm" :label="conversationName(conversation, __)" />
++          <div class="min-w-0 flex-1">
++            <p class="truncate text-sm font-medium text-ink-gray-9">{{ conversationName(conversation, __) }}</p>
++            <p class="truncate text-sm text-ink-gray-6">{{ conversation.last_message }}</p>
++          </div>
++          <Badge :label="__(conversation.status)" variant="subtle" />
++          <span class="text-xs text-ink-gray-5">{{ formatDateTime(conversation.last_message_at) }}</span>
++          <span class="lucide-chevron-right size-4 text-ink-gray-5" aria-hidden="true" />
++        </RouterLink>
++      </li>
++    </ul>
++    <div v-if="page > 1 || more" class="flex justify-end gap-2">
++      <Button :label="__('Previous')" :disabled="page === 1 || loading" @click="load(page - 1)" />
++      <Button :label="__('Next')" :disabled="!more || loading" @click="load(page + 1)" />
++    </div>
++  </section>
++</template>
++
++<script setup>
++import { Avatar, Badge, Button } from 'frappe-ui'
++import { ref, watch } from 'vue'
++import { RouterLink } from 'vue-router'
++import { customerError } from '@/components/Customer360/errors'
++import { formatDateTime } from '@/components/Customer360/format'
++import { conversationName, socialRequest } from './api'
++
++const props = defineProps({ customerId: { type: String, required: true } })
++const items = ref([])
++const page = ref(1)
++const more = ref(false)
++const error = ref('')
++const loading = ref(false)
++let request = 0
++
++async function load(targetPage) {
++  const pending = ++request
++  loading.value = true
++  error.value = ''
++  page.value = targetPage
++  try {
++    const result = await socialRequest('get_customer_interactions', { customer: props.customerId, page: targetPage })
++    if (pending !== request) return
++    items.value = result.items
++    more.value = result.has_more
++  } catch (err) {
++    if (pending === request) error.value = customerError(err, 'Unable to load Messenger interactions.', __)
++  } finally {
++    if (pending === request) loading.value = false
++  }
++}
++
++watch(() => props.customerId, () => load(1), { immediate: true })
++</script>
+diff --git a/frontend/src/components/SocialInbox/api.js b/frontend/src/components/SocialInbox/api.js
+new file mode 100644
+index 0000000..c62684a
+--- /dev/null
++++ b/frontend/src/components/SocialInbox/api.js
+@@ -0,0 +1,13 @@
++import { frappeRequest } from 'frappe-ui'
++
++export function socialRequest(method, params = {}, write = false) {
++  return frappeRequest({
++    url: 'cellphones_c360.api.social_inbox.' + method,
++    method: write ? 'POST' : 'GET',
++    params,
++  })
++}
++
++export function conversationName(conversation, translate) {
++  return conversation.display_name || translate('Messenger user {0}', [conversation.external_sender_id])
++}
+diff --git a/frontend/src/pages/Customer360Detail.vue b/frontend/src/pages/Customer360Detail.vue
+index c5c253a..f3125e9 100644
+--- a/frontend/src/pages/Customer360Detail.vue
++++ b/frontend/src/pages/Customer360Detail.vue
+@@ -292,6 +292,11 @@
+         </div>
+       </div>
+ 
++      <CustomerMessenger
++        v-if="activeTab === 'Messenger' && socialInboxAccess"
++        :customer-id="customerId"
++      />
++
+       <!-- Timeline -->
+       <div v-if="activeTab === 'Timeline'" class="space-y-3">
+         <p v-if="timelineLoading">Loading timeline...</p>
+@@ -359,6 +364,8 @@ import { useRouter, RouterLink } from 'vue-router'
+ import { Badge, Button, call, frappeRequest } from 'frappe-ui'
+ import { formatDate, formatDateTime, formatVND as money, statusTheme } from '@/components/Customer360/format'
+ import CustomerForm from '@/components/Customer360/CustomerForm.vue'
++import CustomerMessenger from '@/components/SocialInbox/CustomerMessenger.vue'
++import { socialRequest } from '@/components/SocialInbox/api'
+ import DuplicateReview from '@/components/Customer360/DuplicateReview.vue'
+ import LinkCRMRecord from '@/components/Customer360/LinkCRMRecord.vue'
+ import LeadModal from '@/components/Modals/LeadModal.vue'
+@@ -395,11 +402,17 @@ const timelineError = ref('')
+ const timelinePage = ref(1)
+ const timelineTotal = ref(0)
+ 
++const socialInboxAccess = ref(false)
++socialRequest('get_access')
++  .then(result => { socialInboxAccess.value = result.can_read })
++  .catch(() => { socialInboxAccess.value = false })
++
+ const tabs = computed(() => [
+   'Overview',
+   ...(data.value?.can_read_orders ? ['Orders'] : []),
+   ...(data.value?.can_read_sales ? ['Leads & Deals'] : []),
+   ...(data.value?.can_read_tickets ? ['After-sales'] : []),
++  ...(socialInboxAccess.value ? ['Messenger'] : []),
+   'Timeline',
+ ])
+ 
+diff --git a/frontend/src/pages/SocialInbox.vue b/frontend/src/pages/SocialInbox.vue
+new file mode 100644
+index 0000000..1fed8ab
+--- /dev/null
++++ b/frontend/src/pages/SocialInbox.vue
+@@ -0,0 +1,434 @@
++<template>
++  <div class="flex h-full min-h-0 flex-col bg-surface-white">
++    <LayoutHeader>
++      <template #left-header><h1 class="text-lg font-semibold text-ink-gray-9">{{ __('Social Inbox') }}</h1></template>
++      <template #right-header>
++        <Button icon-left="refresh-cw" :label="__('Refresh')" :loading="loadingList || loadingMessages" @click="refresh()" />
++      </template>
++    </LayoutHeader>
++
++    <div v-if="notice" role="status" class="border-b border-outline-gray-2 px-4 py-2 text-sm text-ink-gray-7">
++      {{ notice }}
++    </div>
++    <div v-if="error" role="alert" class="flex items-center justify-between border-b border-outline-gray-2 px-4 py-2 text-sm text-ink-red-4">
++      <span>{{ error }}</span>
++      <Button icon="x" :aria-label="__('Dismiss error')" @click="error = ''" />
++    </div>
++
++    <div class="grid min-h-0 flex-1 xl:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)_minmax(15rem,19rem)]">
++      <aside
++        class="min-h-0 flex-col border-outline-gray-2 xl:flex xl:border-r"
++        :class="mobilePanel === 'conversations' ? 'flex' : 'hidden'"
++        :aria-label="__('Conversations')"
++      >
++        <div class="space-y-2 border-b border-outline-gray-2 p-3">
++          <h2 class="text-base font-semibold text-ink-gray-9">{{ __('Conversations') }}</h2>
++          <FormControl v-model="search" :aria-label="__('Search customers')" :placeholder="__('Search name or Messenger ID')" />
++          <div class="grid grid-cols-2 gap-2">
++            <FormControl v-model="channel" type="select" :aria-label="__('Channel')" :options="channels" />
++            <FormControl v-model="statusFilter" type="select" :aria-label="__('Status')" :options="filterStatuses" />
++          </div>
++          <FormControl v-model="assigneeFilter" type="select" :aria-label="__('Assigned to')" :options="assigneeFilters" />
++        </div>
++
++        <div class="min-h-0 flex-1 overflow-y-auto">
++          <p v-if="loadingList && !conversations.length" class="p-4 text-sm text-ink-gray-5">{{ __('Loading conversations…') }}</p>
++          <p v-else-if="!conversations.length" class="p-4 text-sm text-ink-gray-5">{{ __('No conversations found.') }}</p>
++          <ul v-else class="divide-y divide-outline-gray-1">
++            <li v-for="item in conversations" :key="item.name">
++              <button
++                type="button"
++                class="flex w-full items-start gap-2.5 px-3 py-3 text-left hover:bg-surface-gray-2 focus-visible:outline"
++                :class="selected === item.name ? 'bg-surface-gray-2' : ''"
++                :aria-current="selected === item.name"
++                @click="open(item.name)"
++              >
++                <Avatar size="md" :label="conversationName(item, __)" />
++                <div class="min-w-0 flex-1 space-y-1">
++                  <div class="flex items-center gap-2">
++                    <span class="flex-1 truncate text-sm font-medium text-ink-gray-9">{{ conversationName(item, __) }}</span>
++                    <Badge v-if="item.unread_count" :label="String(item.unread_count)" variant="solid" />
++                  </div>
++                  <p class="truncate text-sm text-ink-gray-6">{{ item.last_message }}</p>
++                  <p class="truncate text-xs text-ink-gray-5">{{ formatDateTime(item.last_message_at) }}</p>
++                </div>
++              </button>
++            </li>
++          </ul>
++        </div>
++        <div v-if="page > 1 || hasMore" class="flex items-center justify-between gap-2 border-t border-outline-gray-2 p-3">
++          <Button :label="__('Previous')" :disabled="page === 1 || loadingList" @click="loadList(page - 1)" />
++          <Button :label="__('Next')" :disabled="!hasMore || loadingList" @click="loadList(page + 1)" />
++        </div>
++      </aside>
++
++      <main class="min-h-0 min-w-0 flex-col xl:flex" :class="mobilePanel === 'conversation' ? 'flex' : 'hidden'" :aria-label="__('Conversation detail')">
++        <div v-if="!conversation" class="flex flex-1 flex-col items-center justify-center gap-4 p-5 text-sm text-ink-gray-6">
++          {{ loadingMessages ? __('Loading conversation…') : __('Choose a conversation to view messages.') }}
++          <Button class="xl:hidden" icon-left="arrow-left" :label="__('Conversations')" @click="mobilePanel = 'conversations'" />
++        </div>
++        <template v-else>
++          <header class="flex items-center gap-3 border-b border-outline-gray-2 p-3">
++            <Button class="xl:hidden" icon="arrow-left" :aria-label="__('Conversations')" @click="mobilePanel = 'conversations'" />
++            <Avatar size="md" :label="conversationName(conversation, __)" />
++            <div class="min-w-0 flex-1">
++              <h2 class="truncate text-sm font-semibold text-ink-gray-9">{{ conversationName(conversation, __) }}</h2>
++              <p class="truncate text-xs text-ink-gray-6">{{ conversation.account_name }}</p>
++            </div>
++            <Badge :label="__(conversation.status)" variant="subtle" />
++            <Button class="xl:hidden" icon="panel-right" :aria-label="__('Customer Details')" @click="mobilePanel = 'details'" />
++          </header>
++
++          <div ref="feed" class="min-h-0 flex-1 overflow-y-auto p-4" aria-label="Messages">
++            <div v-if="before" class="mb-4 text-center">
++              <Button :label="__('Load older messages')" :loading="loadingOlder" @click="loadOlder" />
++            </div>
++            <p v-if="!messages.length" class="text-center text-sm text-ink-gray-5">{{ __('No messages in this conversation.') }}</p>
++            <ul class="space-y-4">
++              <li
++                v-for="message in messages"
++                :key="message.name"
++                class="flex flex-col"
++                :class="message.direction === 'Outbound' ? 'items-end' : 'items-start'"
++              >
++                <div
++                  class="max-w-[88%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm"
++                  :class="message.direction === 'Outbound' ? 'bg-surface-gray-7 text-ink-white' : 'bg-surface-gray-2 text-ink-gray-9'"
++                >
++                  <p v-if="message.content">{{ message.content }}</p>
++                  <p v-if="message.attachment_types">{{ __('Attachments') }} · {{ message.attachment_types }}</p>
++                  <p v-if="!message.content && !message.attachment_types">{{ __('Unsupported Messenger message') }}</p>
++                </div>
++                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-gray-5">
++                  <span>{{ formatDateTime(message.sent_at) }}</span>
++                  <span v-if="message.direction === 'Outbound'" :class="{ 'text-ink-red-4': message.delivery_status === 'Failed' }">
++                    · {{ __(deliveryLabels[message.delivery_status] || message.delivery_status) }}
++                  </span>
++                </div>
++              </li>
++            </ul>
++          </div>
++
++          <form class="space-y-2 border-t border-outline-gray-2 p-3" @submit.prevent="send">
++            <FormControl
++              v-model="draft" type="textarea" :rows="2" :maxlength="2000" :disabled="!conversation.can_send || sending"
++              :aria-label="__('Reply')" :placeholder="__('Write a reply…')"
++            />
++            <div class="flex items-center justify-between gap-3">
++              <p v-if="!conversation.can_send" class="text-xs text-ink-gray-6">{{ __('Replies require an active Page and a customer message within the last 24 hours.') }}</p>
++              <Button class="ml-auto" type="submit" variant="solid" icon-left="send" :label="__('Send')" :loading="sending" :disabled="!conversation.can_send || !draft.trim()" />
++            </div>
++          </form>
++        </template>
++      </main>
++
++      <aside
++        class="min-h-0 overflow-y-auto border-outline-gray-2 p-4 xl:block xl:border-l"
++        :class="mobilePanel === 'details' ? 'block' : 'hidden'"
++        :aria-label="__('Customer Details')"
++      >
++        <div class="mb-4 flex items-center gap-2">
++          <Button class="xl:hidden" icon="arrow-left" :aria-label="__('Back to conversation')" @click="mobilePanel = 'conversation'" />
++          <h2 class="text-base font-semibold text-ink-gray-9">{{ __('Customer Details') }}</h2>
++        </div>
++        <p v-if="!conversation" class="text-sm text-ink-gray-5">{{ __('Choose a conversation to view customer details.') }}</p>
++        <div v-else class="space-y-4">
++          <div class="flex items-start gap-2">
++            <Avatar :label="conversationName(conversation, __)" size="md" />
++            <div class="min-w-0 break-words text-sm">
++              <p class="font-medium text-ink-gray-9">{{ conversationName(conversation, __) }}</p>
++              <p class="text-ink-gray-6">{{ conversation.channel }}</p>
++            </div>
++          </div>
++          <Button v-if="conversation.can_fetch_profile" :label="__('Look up Messenger name')" :loading="changing" @click="change('refresh_profile')" />
++          <FormControl
++            :model-value="conversation.status" type="select" :label="__('Status')" :options="statuses" :disabled="changing"
++            @update:model-value="change('update_status', { status: $event })"
++          />
++          <FormControl
++            :model-value="conversation.assigned_to || ''" type="select" :label="__('Assigned to')" :options="assignees"
++            :disabled="changing" @update:model-value="change('assign_conversation', { assigned_to: $event })"
++          />
++          <div class="space-y-1 border-t border-outline-gray-2 pt-4 text-sm">
++            <p class="text-ink-gray-6">{{ __('Customer 360') }}</p>
++            <p v-if="conversation.customer" class="break-words text-ink-gray-9">
++              {{ conversation.customer.display_name }} · {{ conversation.customer.name }}
++            </p>
++            <p v-else class="text-ink-gray-5">{{ __('No visible linked profile') }}</p>
++          </div>
++          <div class="flex flex-col gap-2">
++            <Button
++              v-if="conversation.customer"
++              :label="__('View Customer 360')"
++              @click="router.push({ name: 'Customer360Detail', params: { customerId: conversation.customer.name } })"
++            />
++            <Button v-if="conversation.can_link" :label="__('Link Customer')" @click="action = 'link'" />
++            <Button v-if="conversation.can_create_lead" :label="__('Create Lead')" @click="action = 'lead'" />
++            <p v-else-if="conversation.lead" class="break-all text-sm text-ink-gray-6">{{ __('Lead') }} · {{ conversation.lead }}</p>
++            <Button v-if="conversation.can_create_ticket" :label="__('Create Support Ticket')" @click="action = 'ticket'" />
++          </div>
++        </div>
++      </aside>
++    </div>
++
++    <ConversationActions
++      v-if="conversation" :key="conversation.name" :action="action" :conversation="conversation"
++      @close="action = ''" @saved="actionSaved"
++    />
++  </div>
++</template>
++
++<script setup>
++import { Avatar, Badge, Button, FormControl } from 'frappe-ui'
++import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
++import { useRoute, useRouter } from 'vue-router'
++import { watchDebounced } from '@vueuse/core'
++import LayoutHeader from '@/components/LayoutHeader.vue'
++import { customerError } from '@/components/Customer360/errors'
++import { formatDateTime } from '@/components/Customer360/format'
++import ConversationActions from '@/components/SocialInbox/ConversationActions.vue'
++import { conversationName, socialRequest } from '@/components/SocialInbox/api'
++
++const route = useRoute()
++const router = useRouter()
++const search = ref('')
++const channel = ref('')
++const statusFilter = ref('')
++const assigneeFilter = ref('')
++const page = ref(1)
++const hasMore = ref(false)
++const employees = ref([])
++const conversations = ref([])
++const messages = ref([])
++const before = ref(null)
++const conversation = ref(null)
++const mobilePanel = ref('conversations')
++const feed = ref(null)
++const draft = ref('')
++const action = ref('')
++const error = ref('')
++const notice = ref('')
++const loadingList = ref(false)
++const loadingMessages = ref(false)
++const loadingOlder = ref(false)
++const sending = ref(false)
++const changing = ref(false)
++const selected = computed(() => typeof route.query.conversation === 'string' ? route.query.conversation : '')
++const options = values => values.map(value => ({ value, label: __(value) }))
++const channels = [{ value: '', label: __('All channels') }, ...options(['Facebook Messenger'])]
++const statuses = options(['Open', 'Pending', 'Resolved'])
++const filterStatuses = [{ value: '', label: __('All statuses') }, ...statuses]
++const assignees = computed(() => {
++  const people = new Map(employees.value.map(person => [person.name, person.full_name || person.name]))
++  const current = conversation.value?.assigned_to
++  if (current && !people.has(current)) people.set(current, current)
++  return [
++    { value: '', label: __('Unassigned') },
++    ...Array.from(people, ([value, label]) => ({ value, label })),
++  ]
++})
++const assigneeFilters = computed(() => [
++  { value: '', label: __('All assignees') },
++  { value: 'unassigned', label: __('Unassigned') },
++  ...employees.value.map(person => ({ value: person.name, label: person.full_name || person.name })),
++])
++const deliveryLabels = {
++  Received: 'Received', Sending: 'Sending…', Sent: 'Sent to Messenger', Failed: 'Send failed',
++  Unknown: 'Delivery unconfirmed',
++}
++let listRequest = 0
++let messageRequest = 0
++let draftAttempt = null
++let timer
++
++function showError(err, fallback) {
++  error.value = customerError(err, fallback, __)
++}
++
++async function loadList(targetPage = page.value, quiet = false) {
++  const pending = ++listRequest
++  if (!quiet) loadingList.value = true
++  try {
++    const result = await socialRequest('get_conversations', {
++      search: search.value, channel: channel.value, status: statusFilter.value,
++      assigned_to: assigneeFilter.value, page: targetPage,
++    })
++    if (pending !== listRequest) return
++    conversations.value = result.items
++    hasMore.value = result.has_more
++    page.value = targetPage
++  } catch (err) {
++    if (pending === listRequest && !quiet) showError(err, 'Unable to load conversations.')
++  } finally {
++    if (pending === listRequest) loadingList.value = false
++  }
++}
++
++function open(name) {
++  mobilePanel.value = 'conversation'
++  router.replace({ query: { conversation: name } })
++}
++
++async function loadConversation({ jump = false, quiet = false } = {}) {
++  const name = selected.value
++  if (!name) return
++  const pending = ++messageRequest
++  if (!quiet) loadingMessages.value = true
++  try {
++    const result = await socialRequest('get_messages', { conversation: name })
++    if (pending !== messageRequest || name !== selected.value) return
++    const atEnd = feed.value && feed.value.scrollHeight - feed.value.scrollTop - feed.value.clientHeight < 60
++    conversation.value = result.conversation
++    const seen = new Set(messages.value.map(item => item.name))
++    if (loadedHistory && result.items.some(item => seen.has(item.name))) {
++      const merged = new Map(messages.value.map(item => [item.name, item]))
++      result.items.forEach(item => merged.set(item.name, item))
++      messages.value = [...merged.values()].sort((a, b) => a.sent_at.localeCompare(b.sent_at) || a.name.localeCompare(b.name))
++    } else {
++      loadedHistory = false
++      messages.value = result.items
++      before.value = result.before
++    }
++    await nextTick()
++    if (feed.value && (jump || atEnd)) feed.value.scrollTop = feed.value.scrollHeight
++    if (result.conversation.unread_count && document.visibilityState === 'visible' && name === selected.value) {
++      const state = await socialRequest('mark_as_read', { conversation: name, through: result.conversation.received_count }, true)
++      if (pending === messageRequest && name === selected.value) {
++        const row = conversations.value.find(item => item.name === name)
++        if (row) row.unread_count = state.unread_count
++      }
++    }
++  } catch (err) {
++    if (pending !== messageRequest || name !== selected.value) return
++    if (quiet && ![403, 404].includes(err?.status)) return
++    if ([403, 404].includes(err?.status)) {
++      conversation.value = null
++      messages.value = []
++    }
++    showError(err, 'Unable to load this conversation.')
++  } finally {
++    if (pending === messageRequest) loadingMessages.value = false
++  }
++}
++
++let loadedHistory = false
++
++async function loadOlder() {
++  if (!before.value || loadingOlder.value) return
++  const name = selected.value
++  loadingOlder.value = true
++  try {
++    const result = await socialRequest('get_messages', { conversation: name, before: before.value })
++    if (name !== selected.value) return
++    const height = feed.value.scrollHeight
++    const position = feed.value.scrollTop
++    messages.value = [...result.items, ...messages.value]
++    before.value = result.before
++    loadedHistory = true
++    await nextTick()
++    if (feed.value) feed.value.scrollTop = feed.value.scrollHeight - height + position
++  } catch (err) {
++    if (name === selected.value) showError(err, 'Unable to load older messages.')
++  } finally {
++    if (name === selected.value) loadingOlder.value = false
++  }
++}
++
++async function refresh(quiet = false) {
++  if (!quiet) error.value = ''
++  if (loadingOlder.value) return
++  if (quiet && (document.visibilityState !== 'visible' || loadingOlder.value || sending.value || changing.value || action.value)) return
++  await Promise.all([loadList(page.value, quiet), loadConversation({ quiet })])
++}
++
++async function change(method, params = {}) {
++  const name = selected.value
++  if (!name || changing.value) return
++  changing.value = true
++  error.value = ''
++  notice.value = ''
++  try {
++    const result = await socialRequest(method, { conversation: name, ...params }, true)
++    if (name === selected.value && method === 'refresh_profile' && !result.display_name) {
++      notice.value = __('A Messenger display name is unavailable for this user.')
++    }
++    await refresh()
++  } catch (err) {
++    showError(err, 'Unable to update this conversation.')
++  } finally {
++    changing.value = false
++  }
++}
++
++async function actionSaved(completed, result) {
++  action.value = ''
++  notice.value = completed === 'link' ? __('Customer profile linked.') :
++    completed === 'lead' ? __('Lead created') + ' · ' + result.name : __('Support ticket created') + ' · ' + result.name
++  await refresh()
++}
++
++async function send() {
++  const name = selected.value
++  const content = draft.value.trim()
++  if (!content || sending.value || !conversation.value?.can_send) return
++  sending.value = true
++  error.value = ''
++  notice.value = ''
++  try {
++    if (draftAttempt?.content !== content || draftAttempt?.name !== name) {
++      draftAttempt = { content, name, key: crypto.randomUUID() }
++    }
++    const result = await socialRequest('send_message', { conversation: name, content, request_id: draftAttempt.key }, true)
++    if (selected.value !== name) return
++    draft.value = ''
++    draftAttempt = null
++    if (result.delivery_status === 'Failed') {
++      error.value = __('Messenger rejected this reply.')
++    } else if (result.delivery_status === 'Unknown' || result.delivery_status === 'Sending') {
++      notice.value = __('Delivery is unconfirmed. Check Messenger before sending again.')
++    }
++    await Promise.all([loadList(), loadConversation({ jump: true })])
++  } catch (err) {
++    if (name === selected.value) showError(err, 'Unable to submit the reply. Refresh to check its delivery status.')
++  } finally {
++    sending.value = false
++  }
++}
++
++watch(selected, name => {
++  ++messageRequest
++  conversation.value = null
++  messages.value = []
++  before.value = null
++  loadingOlder.value = false
++  loadingMessages.value = false
++  loadedHistory = false
++  draft.value = ''
++  draftAttempt = null
++  action.value = ''
++  error.value = ''
++  notice.value = ''
++  if (name) {
++    mobilePanel.value = 'conversation'
++    loadConversation({ jump: true })
++  }
++}, { immediate: true })
++watchDebounced(search, () => loadList(1), { debounce: 300 })
++watch([channel, statusFilter, assigneeFilter], () => loadList(1))
++
++onMounted(async () => {
++  loadList(1)
++  timer = window.setInterval(() => refresh(true), 20000)
++  try {
++    const access = await socialRequest('get_access', { include_employees: 1 })
++    employees.value = access.employees
++  } catch (err) {
++    showError(err, 'Unable to load Social Inbox permissions.')
++  }
++})
++onUnmounted(() => {
++  window.clearInterval(timer)
++  ++listRequest
++  ++messageRequest
++})
++</script>
+diff --git a/frontend/src/router.js b/frontend/src/router.js
+index e111063..d7e1600 100644
+--- a/frontend/src/router.js
++++ b/frontend/src/router.js
+@@ -1,4 +1,5 @@
+ import { createRouter, createWebHistory } from 'vue-router'
++import { socialRequest } from '@/components/SocialInbox/api'
+ import { call } from 'frappe-ui'
+ import { usersStore } from '@/stores/users'
+ import { sessionStore } from '@/stores/session'
+@@ -154,6 +155,11 @@ const routes = [
+     name: 'CustomerAfterSales',
+     component: () => import('@/pages/CustomerAfterSales.vue'),
+   },
++  {
++    path: '/social-inbox',
++    name: 'SocialInbox',
++    component: () => import('@/pages/SocialInbox.vue'),
++  },
+   {
+     path: '/orders',
+     name: 'CustomerOrders',
+@@ -203,9 +209,14 @@ router.beforeEach(async (to, from, next) => {
+     }
+   }
+ 
++  if (to.name === 'SocialInbox' && isLoggedIn && isCrmUser()) {
++    const access = await socialRequest('get_access').catch(() => null)
++    if (!access?.can_read) return next({ name: 'Customer360', replace: true })
++  }
++
+   // Department users do not load the native sales views or default Leads route.
+   const departmentPages = {
+-    'C360 Customer Service': ['CustomerAfterSales', 'Customer360', 'Customer360Detail', 'CustomerOrders', 'CustomerAnalytics'],
++    'C360 Customer Service': ['CustomerAfterSales', 'Customer360', 'Customer360Detail', 'CustomerOrders', 'CustomerAnalytics', 'SocialInbox'],
+     'C360 Operations': ['CustomerOrders', 'Customer360', 'Customer360Detail', 'CustomerAfterSales', 'CustomerAnalytics'],
+     'C360 Marketing': ['CustomerAnalytics', 'Customer360', 'Customer360Detail'],
+   }
+-- 
+2.47.3
+
