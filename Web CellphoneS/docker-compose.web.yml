@@ -1,0 +1,17 @@
+# Separate compose project: does not recreate or remove the existing Frappe container.
+name: cellphones-web
+services:
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - '127.0.0.1:8080:80'
+    restart: unless-stopped
+    networks:
+      - frappe_net
+
+networks:
+  frappe_net:
+    name: ${FRAPPE_DOCKER_NETWORK:-crm_default}
+    external: true

@@ -22,7 +22,7 @@ function TicketPage({ ticketId }) {
       getTicketCapabilities(ticketId, options).catch(() => ({ canEdit: false })),
     ]).then(
       ([ticket, capabilities]) => {
-        if (!controller.signal.aborted) setResult({ ticket, canEdit: capabilities.canEdit });
+        if (!controller.signal.aborted) setResult({ ticket, capabilities });
       },
       (error) => {
         if (!controller.signal.aborted) setResult({ error });
@@ -32,10 +32,16 @@ function TicketPage({ ticketId }) {
     return () => controller.abort();
   }, [ticketId]);
 
+  async function refresh() {
+    const ticket = await getTicket(ticketId);
+    setResult((previous) => ({ ...previous, ticket }));
+    setNotice("Đã cập nhật tiến trình khiếu nại.");
+  }
+
   async function save(id, payload) {
     const saved = await updateTicket(id, payload);
-    const ticket = await getTicket(id).catch(() => saved);
-    setResult((previous) => ({ ...previous, ticket }));
+    const [ticket, capabilities] = await Promise.all([getTicket(id).catch(() => saved), getTicketCapabilities(id)]);
+    setResult({ ticket, capabilities });
     setNotice("Đã lưu thay đổi.");
   }
 
@@ -46,7 +52,7 @@ function TicketPage({ ticketId }) {
       {!result && <Loading label="Đang tải Ticket…" />}
       {result?.error && <p role="alert" className="text-primary">{result.error.status === 404 ? "Không tìm thấy Ticket." : result.error.message}</p>}
       {notice && <p role="status" className="text-sm font-medium text-green-800">{notice}</p>}
-      {result?.ticket && <AfterSalesDetail ticket={result.ticket} canEdit={result.canEdit} onUpdate={save} />}
+      {result?.ticket && <AfterSalesDetail ticket={result.ticket} capabilities={result.capabilities} onUpdate={save} onRefresh={refresh} />}
     </section>
   );
 }

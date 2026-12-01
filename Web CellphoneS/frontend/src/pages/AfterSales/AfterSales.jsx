@@ -17,7 +17,7 @@ const metrics = [
 export default function AfterSales() {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
-  const [canCreate, setCanCreate] = useState(false);
+  const [capabilities, setCapabilities] = useState({});
   const [createOpen, setCreateOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const saving = useRef(false);
@@ -39,8 +39,8 @@ export default function AfterSales() {
       (error) => { if (!controller.signal.aborted) setResult({ revision, error: error.message }); },
     );
     getTicketCapabilities(null, options).then(
-      ({ canCreate }) => { if (!controller.signal.aborted) setCanCreate(Boolean(canCreate)); },
-      () => { if (!controller.signal.aborted) setCanCreate(false); },
+      (data) => { if (!controller.signal.aborted) setCapabilities(data); },
+      () => { if (!controller.signal.aborted) setCapabilities({}); },
     );
     return () => controller.abort();
   }, [revision]);
@@ -58,7 +58,7 @@ export default function AfterSales() {
     try {
       const ticket = await createTicket(payload);
       setCreateOpen(false);
-      setNotice(`Đã tạo yêu cầu ${ticket.id}.`);
+      setNotice(ticket.mode === "appended" ? `Đã bổ sung phản ánh vào phiếu ${ticket.id}.` : `Đã tạo yêu cầu ${ticket.id}.`);
       reload();
     } finally {
       saving.current = false;
@@ -69,7 +69,7 @@ export default function AfterSales() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold text-ink">Quản lý hậu mãi</h1>
         <div className="flex flex-col gap-1 sm:items-end">
-          <Button disabled={!canCreate} onClick={() => { setNotice(""); setCreateOpen(true); }}>
+          <Button disabled={!capabilities.canCreate && !capabilities.complaintOnly} onClick={() => { setNotice(""); setCreateOpen(true); }}>
             <Plus size={18} aria-hidden="true" />
             Tạo yêu cầu hỗ trợ
           </Button>
@@ -93,7 +93,7 @@ export default function AfterSales() {
       <AfterSalesList tickets={tickets} loading={loading} error={error} onRetry={reload} />
       {createOpen && (
         <Modal isOpen title="Tạo yêu cầu hỗ trợ" onClose={closeForm} size="lg">
-          <AfterSalesForm loadCustomers={listCustomersForTicket} loadOrders={listOrdersByCustomer} onSave={saveTicket} onClose={closeForm} />
+          <AfterSalesForm complaintOnly={capabilities.complaintOnly} loadCustomers={listCustomersForTicket} loadOrders={listOrdersByCustomer} onSave={saveTicket} onClose={closeForm} />
         </Modal>
       )}
     </div>

@@ -1,4 +1,5 @@
 import frappe
+from cellphones_c360.api import complaints
 from frappe import _
 
 SERVICE = "C360 Customer Service"
@@ -23,6 +24,24 @@ def install_roles():
                 "doctype": "Role Profile", "role_profile": role,
                 "roles": [{"role": role}],
             }).insert()
+
+
+def sync_native_docperms():
+    # Frappe uses Custom DocPerm in place of DocPerm for the whole DocType.
+    # Add missing native defaults without replacing existing custom grants.
+    for doctype in (CUSTOMER, ORDER, TICKET, "C360 Source Record", "CRM Lead"):
+        if not frappe.db.exists("Custom DocPerm", {"parent": doctype}):
+            continue
+        meta = frappe.get_meta("Custom DocPerm")
+        columns = set(meta.get_valid_columns()) - {
+            "name", "owner", "creation", "modified", "modified_by", "docstatus", "idx",
+        }
+        for row in frappe.get_all("DocPerm", filters={"parent": doctype}, fields=["*"]):
+            key = {field: row.get(field) for field in ("parent", "role", "permlevel", "if_owner")}
+            if not frappe.db.exists("Custom DocPerm", key):
+                values = {field: row[field] for field in columns.intersection(row)}
+                frappe.get_doc({"doctype": "Custom DocPerm", **values}).insert(ignore_permissions=True)
+        frappe.clear_cache(doctype=doctype)
 
 
 def department(user=None):
@@ -94,11 +113,15 @@ def order_query(user=None):
 
 
 def ticket_query(user=None):
-    return _scope(TICKET, user or frappe.session.user)
+    scope = _scope(TICKET, user or frappe.session.user)
+    complaint_scope = complaints.ticket_query(user)
+    return " AND ".join(f"({condition})" for condition in (scope, complaint_scope) if condition) or None
 
 
 def document_permission(doc, user=None, permission_type=None):
     user = user or frappe.session.user
+    if doc.doctype == TICKET and complaints.ticket_permission(doc, user) is False:
+        return False
     scope = _scope(doc.doctype, user)
     if scope is None:
         return None

@@ -1,4 +1,5 @@
 import frappe
+from cellphones_c360.api.complaints import has_complaint_role
 from frappe.model import get_permitted_fields
 
 
@@ -16,4 +17,5 @@ def get_capabilities(ticket=None):
             ),
         }
 
-    return {"canCreate": bool(frappe.has_permission(doctype, "create"))}
+    can_create = bool(frappe.has_permission(doctype, "create"))
+    return {"canCreate": can_create, "complaintOnly": not can_create and has_complaint_role()}

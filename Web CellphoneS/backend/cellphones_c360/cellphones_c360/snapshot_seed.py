@@ -154,7 +154,11 @@ def add_doc(doctype, r, fields, mapping, counts):
         counts["already_imported"] += 1
         return existing
     fields[MARK] = r["snapshot_id"]
-    created = frappe.get_doc({"doctype": doctype, **fields}).insert(ignore_permissions=True)
+    doc = frappe.get_doc({"doctype": doctype, **fields})
+    if doctype == "Customer Support Ticket" and doc.ticket_type == "Complaint":
+        # Preserve the recorded lifecycle when importing historical demo tickets.
+        doc.flags.complaint_transition = True
+    created = doc.insert(ignore_permissions=True)
     mapping[r["snapshot_id"]] = created.name
     counts["created"] += 1
     return created.name

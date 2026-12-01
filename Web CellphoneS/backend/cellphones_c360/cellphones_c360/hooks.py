@@ -273,6 +273,13 @@ after_install = "cellphones_c360.setup_cv2.ensure_custom_fields"
 after_migrate = "cellphones_c360.setup_cv2.ensure_custom_fields"
 
 # Prevent linking a CRM Deal to a different customer from its linked Lead.
+permission_query_conditions = {
+    "Customer Support Ticket": "cellphones_c360.api.complaints.ticket_query",
+}
+has_permission = {
+    "Customer Support Ticket": "cellphones_c360.api.complaints.ticket_permission",
+}
+
 doc_events = {
     "CRM Deal": {"validate": "cellphones_c360.link_validation.validate_deal_customer"},
 }

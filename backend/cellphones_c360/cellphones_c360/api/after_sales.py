@@ -6,6 +6,9 @@ from frappe.model import get_permitted_fields
 from frappe.utils import cint
 
 from cellphones_c360.api.access import get_scoped_document
+from cellphones_c360.api.complaints import has_complaint_role
+
+from cellphones_c360.cellphones_customer_360.doctype.customer_support_ticket.customer_support_ticket import TRANSITIONS
 
 DOCTYPE = "Customer Support Ticket"
 
@@ -15,6 +18,8 @@ def get_capabilities(ticket=None):
         doc = get_scoped_document(DOCTYPE, ticket)
         writable_fields = set(get_permitted_fields(DOCTYPE, permission_type="write"))
         return {
+            "allowedStatuses": [doc.ticket_status, *sorted(TRANSITIONS.get(doc.ticket_status, ()))],
+            "canAssign": bool(doc.has_permission("write") and "assigned_to" in writable_fields),
             "canEdit": bool(
                 doc.has_permission("write")
                 and {"ticket_status", "resolution"}.issubset(writable_fields)
@@ -22,10 +27,12 @@ def get_capabilities(ticket=None):
         }
 
     readable = frappe.has_permission(DOCTYPE, "read")
+    can_create = bool(frappe.has_permission(DOCTYPE, "create"))
     meta = frappe.get_meta(DOCTYPE)
     return {
         "canRead": bool(readable),
-        "canCreate": bool(frappe.has_permission(DOCTYPE, "create")),
+        "canCreate": can_create,
+        "complaintOnly": not can_create and has_complaint_role(),
         "filters": {
             field: meta.get_field(field).options.splitlines()
             for field in ("ticket_status", "ticket_type", "priority")

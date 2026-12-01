@@ -11,10 +11,33 @@ from frappe.utils import get_datetime, now_datetime
 class CustomerSupportTicket(Document):
 
     def validate(self):
+        self.validate_complaint_workflow()
         self.validate_related_order()
         self.validate_resolution()
         self.set_resolved_date()
         self.validate_resolved_date()
+
+    def validate_complaint_workflow(self):
+        before = self.get_doc_before_save()
+        if self.ticket_type != "Complaint" and (not before or before.ticket_type != "Complaint"):
+            return
+        if not self.meta.has_field("custom_complaint_step") or self.flags.complaint_transition:
+            return
+        if before:
+            protected = (
+                "ticket_type", "customer", "ticket_status", "priority", "assigned_to",
+                "resolution", "resolved_date", "custom_complaint_step", "custom_complaint_escalated",
+                "custom_customer_feedback", "custom_manager_note",
+            )
+            if any(self.get(field) != before.get(field) for field in protected):
+                frappe.throw(_("Hãy cập nhật phiếu qua quy trình xử lý khiếu nại."), frappe.PermissionError)
+        elif (
+            self.ticket_status != "Open"
+            or self.custom_complaint_step not in (None, "", "Received")
+            or self.assigned_to or self.resolution or self.resolved_date
+            or self.custom_complaint_escalated or self.custom_customer_feedback or self.custom_manager_note
+        ):
+            frappe.throw(_("Phiếu khiếu nại mới phải ở bước tiếp nhận."), frappe.PermissionError)
 
     def validate_related_order(self):
         # Không bắt buộc Ticket phải có đơn hàng

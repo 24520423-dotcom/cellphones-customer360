@@ -4,10 +4,12 @@ import Button from "../../components/Button";
 import { displayDateTime, REQUEST_STATUS_LABELS } from "../../utils/customer360";
 
 import TicketStatus from "./TicketStatus";
+import ComplaintWorkflowPanel from "./ComplaintWorkflowPanel";
 
 const ticketStatusLabels = { ...REQUEST_STATUS_LABELS, Pending: "Đang chờ" };
 
-export default function AfterSalesDetail({ ticket, onUpdate, canEdit = false }) {
+export default function AfterSalesDetail({ ticket, onUpdate, onRefresh, capabilities = {} }) {
+  const { canEdit, canAssign, allowedStatuses } = capabilities;
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +28,7 @@ export default function AfterSalesDetail({ ticket, onUpdate, canEdit = false }) 
     setSaving(true);
     setError("");
     try {
-      await onUpdate(ticket.id, { ...draft, resolution });
+      await onUpdate(ticket.id, { ...draft, resolution, assignedTo: canAssign ? draft.assignedTo : undefined });
       setDraft(null);
     } catch (error) {
       setError(error.message);
@@ -61,18 +63,24 @@ export default function AfterSalesDetail({ ticket, onUpdate, canEdit = false }) 
           </div>
         ))}
       </dl>
-      {canEdit && !draft && (
-        <Button variant="secondary" onClick={() => setDraft({ status: ticket.status, resolution: ticket.resolution ?? "" })}>Cập nhật xử lý</Button>
+      {ticket.type === "Complaint" && <ComplaintWorkflowPanel ticketId={ticket.id} onChanged={onRefresh} />}
+      {ticket.type !== "Complaint" && canEdit && !draft && (
+        <Button variant="secondary" onClick={() => setDraft({ status: ticket.status, resolution: ticket.resolution ?? "", assignedTo: ticket.assignedTo ?? "" })}>Cập nhật xử lý</Button>
       )}
-      {canEdit && draft && (
+      {ticket.type !== "Complaint" && canEdit && draft && (
         <form className="space-y-3" onSubmit={submit}>
           <fieldset disabled={saving} className="space-y-3">
             <label className="block text-sm font-medium">
               Trạng thái xử lý
               <select className="crm-input" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })}>
-                {Object.entries(ticketStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {(allowedStatuses || Object.keys(ticketStatusLabels)).map((value) => <option key={value} value={value}>{ticketStatusLabels[value] || value}</option>)}
               </select>
             </label>
+            {canAssign && (
+              <label className="block text-sm font-medium">Email người phụ trách
+                <input type="email" className="crm-input" value={draft.assignedTo} onChange={(event) => setDraft({ ...draft, assignedTo: event.target.value })} />
+              </label>
+            )}
             <label className="block text-sm font-medium">
               Nội dung xử lý
               <textarea className="crm-input" rows={3} value={draft.resolution} onChange={(event) => setDraft({ ...draft, resolution: event.target.value })} />

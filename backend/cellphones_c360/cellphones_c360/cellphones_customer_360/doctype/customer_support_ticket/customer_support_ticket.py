@@ -8,6 +8,7 @@ from frappe.model.document import Document
 from frappe.utils import get_datetime, now_datetime
 
 from cellphones_c360.api.access import InvalidTransition
+from cellphones_c360.api.complaints import has_complaint_role
 from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer import (
     check_customer_link,
     lock_customer_identity_writes,
@@ -28,6 +29,7 @@ class CustomerSupportTicket(Document):
         super().check_if_latest()
 
     def validate(self):
+        self.validate_complaint_workflow()
         if self.has_value_changed("customer"):
             check_customer_link(self.customer)
         self.validate_related_order()
@@ -36,6 +38,30 @@ class CustomerSupportTicket(Document):
         self.validate_resolution()
         self.set_resolved_date()
         self.validate_resolved_date()
+
+    def validate_complaint_workflow(self):
+        before = self.get_doc_before_save()
+        if self.ticket_type != "Complaint" and (not before or before.ticket_type != "Complaint"):
+            return
+        if not self.meta.has_field("custom_complaint_step") or self.flags.complaint_transition:
+            return
+        if before:
+            protected = (
+                "ticket_type", "customer", "ticket_status", "priority", "assigned_to",
+                "resolution", "resolved_date", "custom_complaint_step", "custom_complaint_escalated",
+                "custom_customer_feedback", "custom_manager_note",
+            )
+            if self.flags.merging_customer:
+                protected = tuple(field for field in protected if field != "customer")
+            if any(self.get(field) != before.get(field) for field in protected):
+                frappe.throw(_("Hãy cập nhật phiếu qua quy trình xử lý khiếu nại."), frappe.PermissionError)
+        elif (
+            self.ticket_status != "Open"
+            or self.custom_complaint_step not in (None, "", "Received")
+            or self.assigned_to or self.resolution or self.resolved_date
+            or self.custom_complaint_escalated or self.custom_customer_feedback or self.custom_manager_note
+        ):
+            frappe.throw(_("Phiếu khiếu nại mới phải ở bước tiếp nhận."), frappe.PermissionError)
 
     def validate_related_order(self):
         requires_purchase = self.ticket_type in ORDER_REQUIRED
@@ -61,12 +87,14 @@ class CustomerSupportTicket(Document):
         if not self.assigned_to or not self.has_value_changed("assigned_to"):
             return
         user = frappe.db.get_value("User", self.assigned_to, ("enabled", "user_type"), as_dict=True)
-        if not user or not user.enabled or user.user_type != "System User" or not frappe.has_permission(
-            self.doctype, "write", user=self.assigned_to,
-        ):
+        can_write = frappe.has_permission(self.doctype, "write", user=self.assigned_to)
+        can_process_complaint = self.ticket_type == "Complaint" and has_complaint_role(self.assigned_to)
+        if not user or not user.enabled or user.user_type != "System User" or not (can_write or can_process_complaint):
             frappe.throw(_("Assign the ticket to an active employee with support permissions."))
 
     def validate_status(self):
+        if self.ticket_type == "Complaint" and self.flags.complaint_transition:
+            return
         previous = self.get_doc_before_save()
         if not previous:
             if self.ticket_status != "Open":
@@ -91,6 +119,8 @@ class CustomerSupportTicket(Document):
                 )
 
     def set_resolved_date(self):
+        if self.ticket_type == "Complaint" and self.flags.complaint_transition:
+            return
         previous = self.get_doc_before_save()
         if self.ticket_status == "Resolved" and self.has_value_changed("ticket_status"):
             self.resolved_date = now_datetime()
