@@ -11,7 +11,7 @@ from werkzeug.wrappers import Request
 
 from cellphones_c360.api import merge, messenger_webhook, social_inbox
 from cellphones_c360.permissions import MARKETING, SERVICE
-from cellphones_c360.social.messenger import CHANNEL, GraphError, digest, signature, store_inbound
+from cellphones_c360.social.messenger import CHANNEL, GraphError, digest, graph, signature, store_inbound
 
 
 class TestMessenger(FrappeTestCase):
@@ -176,3 +176,52 @@ class TestMessenger(FrappeTestCase):
             self.assertEqual(social_inbox.send_message(
                 self.conversation, "[SIMULATION] Timeout", str(uuid4()),
             )["delivery_status"], "Unknown")
+
+    def test_meta_auth_failure_is_reported_with_safe_details(self):
+        self.incoming()
+        with patch.object(frappe.db, "commit"), patch("requests.request") as remote:
+            remote.return_value.status_code = 401
+            remote.return_value.json.return_value = {
+                "error": {
+                    "code": 190, "error_subcode": 467,
+                    "message": "The access token could not be decrypted: sensitive example value",
+                },
+            }
+            failure = social_inbox.send_message(
+                self.conversation, "[SIMULATION] Reply", str(uuid4()),
+            )
+            self.assertEqual(failure["delivery_status"], "Failed")
+            details = failure["failure"]
+            self.assertEqual(details["reason"], "token_decryption")
+            self.assertEqual((details["http_status"], details["code"], details["subcode"]), (401, 190, 467))
+            self.assertNotIn("sensitive example value", str(details))
+            info = social_inbox.check_connection(self.account.name)
+            self.assertEqual(info["failure"], details)
+            self.assertEqual(info["status"], "Error")
+
+            staff = self.employee(SERVICE)
+            frappe.set_user(staff)
+            profile = social_inbox.refresh_profile(self.conversation)
+            self.assertIsNone(profile["display_name"])
+            self.assertEqual(profile["failure"]["reason"], "token_decryption")
+            self.assertNotIn("code", profile["failure"])
+
+    def test_graph_preserves_ambiguous_status_without_raw_response(self):
+        with patch("requests.request") as remote:
+            remote.return_value.status_code = 502
+            remote.return_value.json.side_effect = ValueError("sensitive example value")
+            with self.assertRaises(GraphError) as raised:
+                graph(self.account, "POST", f"{self.account.name}/messages", body={})
+        self.assertTrue(raised.exception.uncertain)
+        self.assertEqual(raised.exception.http_status, 502)
+        self.assertNotIn("sensitive example value", str(raised.exception.public_details()))
+
+    def test_profile_uses_messenger_name_fields(self):
+        self.incoming()
+        with patch("requests.request") as remote:
+            remote.return_value.status_code = 200
+            remote.return_value.json.return_value = {"first_name": " Simulated ", "last_name": "Tester"}
+            result = social_inbox.refresh_profile(self.conversation)
+        self.assertEqual(remote.call_args.kwargs["params"]["fields"], "first_name,last_name")
+        self.assertEqual(result, {"display_name": "Simulated Tester"})
+        self.assertEqual(frappe.db.get_value("Social Conversation", self.conversation, "display_name"), "Simulated Tester")

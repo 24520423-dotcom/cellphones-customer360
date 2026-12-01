@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 import requests
+from frappe import _
 from frappe.utils import get_datetime, get_system_timezone, now_datetime
 
 ACCOUNT = "Social Account"
@@ -20,9 +21,75 @@ MAX_TEXT = 2000
 
 
 class GraphError(Exception):
-    def __init__(self, uncertain=False):
+    def __init__(self, uncertain=False, *, reason="rejected", http_status=None, code=None, subcode=None):
         self.uncertain = uncertain
+        self.reason = reason
+        self.http_status = http_status
+        self.code = code
+        self.subcode = subcode
         super().__init__("Messenger Graph API request failed")
+
+    @classmethod
+    def from_response(cls, status, data):
+        error = data.get("error") if isinstance(data, dict) else None
+        error = error if isinstance(error, dict) else {}
+        code = error.get("code") if type(error.get("code")) is int else None
+        subcode = error.get("error_subcode") if type(error.get("error_subcode")) is int else None
+        message = error.get("message")
+        reason = _graph_failure_reason(status, code, message.casefold() if isinstance(message, str) else "")
+        return cls(uncertain=status >= 500 or 300 <= status < 400,
+                   reason=reason, http_status=status, code=code, subcode=subcode)
+
+    def public_details(self, *, include_codes=False):
+        messages = {
+            "token_decryption": _("Meta could not decrypt the Page Access Token. Ask an administrator to generate a new token for this Page."),
+            "token_invalid": _("Meta rejected the Page Access Token. Ask an administrator to check the Page connection."),
+            "app_proof": _("Meta rejected the app secret proof. Ask an administrator to check that the App Secret and Page Access Token belong to the same Meta app."),
+            "app_role": _("Meta restricted this request to app roles. Check that the Facebook test account has accepted its role in the Meta app."),
+            "messaging_permission": _("Meta requires pages_messaging for this Page. Ask an administrator to check the Page Access Token and app permission."),
+            "profile_permission": _("Meta requires Business Asset User Profile Access for this lookup. Ask an administrator to review access for this feature."),
+            "profile_consent": _("Meta requires the person to interact with the Page before their profile can be read."),
+            "permission": _("Meta denied this operation. Ask an administrator to check the app permissions and access for the Facebook account."),
+            "recipient_unavailable": _("Meta reports that this Messenger recipient is unavailable."),
+            "reply_window": _("Meta rejected the reply because the messaging window is closed. Wait for a new message from the customer."),
+            "rate_limit": _("Meta temporarily limited requests to Messenger. Try again later."),
+            "configuration": _("Ask an administrator to check the Messenger account credentials and Graph API version."),
+            "page_mismatch": _("The Page Access Token identifies a different account. Use a token for the configured Page."),
+            "transport": _("Meta did not confirm the request. Check Messenger before sending the same reply again."),
+        }
+        fallback = messages["transport"] if self.uncertain else _("Meta rejected this Messenger request.")
+        result = {"reason": self.reason, "message": messages.get(self.reason, fallback)}
+        if include_codes:
+            result.update(http_status=self.http_status, code=self.code, subcode=self.subcode)
+        return result
+
+
+def _graph_failure_reason(status, code, message):
+    if status >= 500 or 300 <= status < 400:
+        return "transport"
+    if "appsecret_proof" in message:
+        return "app_proof"
+    if status == 401 or code in (102, 190):
+        if "could not be decrypted" in message or "cannot parse access token" in message:
+            return "token_decryption"
+        return "token_invalid"
+    if "development mode" in message or "no role on the app" in message or "app roles" in message:
+        return "app_role"
+    if "user consent" in message:
+        return "profile_consent"
+    if "business asset user profile access" in message:
+        return "profile_permission"
+    if "outside" in message and ("window" in message or "24 hour" in message):
+        return "reply_window"
+    if status == 429 or code in (4, 17, 32, 341, 613, 80006):
+        return "rate_limit"
+    if code == 551:
+        return "recipient_unavailable"
+    if "pages_messaging" in message:
+        return "messaging_permission"
+    if status == 403 or code in (3, 10, 200, 230):
+        return "permission"
+    return "rejected"
 
 
 def digest(*parts):
@@ -37,7 +104,7 @@ def graph(account, method, path, *, params=None, body=None):
     token = account.get_password("access_token", raise_exception=False)
     secret = account.get_password("app_secret", raise_exception=False)
     if account.is_simulation or not token or not secret or not GRAPH_VERSION.fullmatch(account.graph_version or ""):
-        raise GraphError()
+        raise GraphError(reason="configuration")
     query = {
         **(params or {}),
         "appsecret_proof": hmac.new(secret.encode(), token.encode(), hashlib.sha256).hexdigest(),
@@ -48,13 +115,16 @@ def graph(account, method, path, *, params=None, body=None):
             headers={"Authorization": f"Bearer {token}"},
             params=query, json=body, timeout=(2, 5), allow_redirects=False,
         )
-        if response.status_code != 200:
-            raise GraphError(uncertain=response.status_code >= 500)
+    except requests.RequestException:
+        raise GraphError(uncertain=True, reason="transport") from None
+    try:
         data = response.json()
-    except (requests.RequestException, ValueError):
-        raise GraphError(uncertain=True) from None
+    except ValueError:
+        data = None
+    if response.status_code != 200 or (isinstance(data, dict) and "error" in data):
+        raise GraphError.from_response(response.status_code, data)
     if not isinstance(data, dict):
-        raise GraphError(uncertain=True)
+        raise GraphError(uncertain=True, reason="transport", http_status=response.status_code)
     return data
 
 
@@ -140,10 +210,7 @@ def fetch_profile(conversation_id):
     account = frappe.get_doc(ACCOUNT, conversation.social_account)
     if conversation.display_name or not account.is_active or account.is_simulation:
         return conversation.display_name
-    try:
-        result = graph(account, "GET", conversation.external_sender_id, params={"fields": PROFILE_FIELDS})
-    except GraphError:
-        return None
+    result = graph(account, "GET", conversation.external_sender_id, params={"fields": PROFILE_FIELDS})
     display_name = " ".join(
         result[field].strip() for field in ("first_name", "last_name")
         if isinstance(result.get(field), str) and result[field].strip()

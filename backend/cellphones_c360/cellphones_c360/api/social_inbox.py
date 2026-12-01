@@ -154,6 +154,14 @@ def _message(row):
     return result
 
 
+def _graph_failure(operation, error, *, include_codes=False):
+    frappe.logger("social_messenger").warning(
+        "Graph API %s failed: reason=%s http=%s code=%s subcode=%s",
+        operation, error.reason, error.http_status, error.code, error.subcode,
+    )
+    return error.public_details(include_codes=include_codes)
+
+
 def _text(value, maximum):
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > maximum:
         frappe.throw(_("Enter text of at most {0} characters.").format(maximum))
@@ -315,7 +323,10 @@ def refresh_profile(conversation):
     if doc.display_name or cache.get_value(key):
         return {"display_name": doc.display_name}
     cache.set_value(key, 1, expires_in_sec=60)
-    return {"display_name": fetch_profile(doc.name)}
+    try:
+        return {"display_name": fetch_profile(doc.name)}
+    except GraphError as error:
+        return {"display_name": None, "failure": _graph_failure("profile", error, include_codes=_access()[0])}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -324,13 +335,15 @@ def check_connection(account):
     account.check_permission("write")
     if not account.is_active or account.is_simulation:
         return {"status": account.connection_status}
+    result = {}
     try:
-        valid = graph(account, "GET", "me", params={"fields": "id"}).get("id") == account.page_id
-    except GraphError:
-        valid = False
-    status = "Connected" if valid else "Error"
-    frappe.db.set_value(ACCOUNT, account.name, "connection_status", status)
-    return {"status": status}
+        if graph(account, "GET", "me", params={"fields": "id"}).get("id") != account.page_id:
+            raise GraphError(reason="page_mismatch")
+        result["status"] = "Connected"
+    except GraphError as error:
+        result = {"status": "Error", "failure": _graph_failure("connection", error, include_codes=True)}
+    frappe.db.set_value(ACCOUNT, account.name, "connection_status", result["status"])
+    return result
 
 
 @frappe.whitelist(methods=["POST"])
@@ -369,6 +382,7 @@ def send_message(conversation, content, request_id):
     frappe.db.commit()
 
     values = {"delivery_status": "Unknown"}
+    failure = None
     try:
         response = graph(account, "POST", f"{account.page_id}/messages", body={
             "recipient": {"id": doc.external_sender_id},
@@ -379,6 +393,7 @@ def send_message(conversation, content, request_id):
         if isinstance(mid, str) and 0 < len(mid) <= 512:
             values.update(delivery_status="Sent", external_message_id=mid, external_key=digest(account.page_id, mid))
     except GraphError as error:
+        failure = _graph_failure("send", error, include_codes=_access()[0])
         if not error.uncertain:
             values["delivery_status"] = "Failed"
 
@@ -388,4 +403,7 @@ def send_message(conversation, content, request_id):
         not current.last_message_at or sent_at >= get_datetime(current.last_message_at)
     ):
         frappe.db.set_value(CONVERSATION, doc.name, {"last_message": content[:220], "last_message_at": sent_at})
-    return _message(frappe.db.get_value(MESSAGE, name, MESSAGE_FIELDS, as_dict=True))
+    result = _message(frappe.db.get_value(MESSAGE, name, MESSAGE_FIELDS, as_dict=True))
+    if failure:
+        result["failure"] = failure
+    return result

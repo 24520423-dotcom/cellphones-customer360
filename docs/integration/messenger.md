@@ -61,6 +61,13 @@ Các quyền đọc/ghi Customer 360, tạo CRM Lead và tạo Customer Support 
 
 Reply chỉ gửi text trong 24 giờ tính từ tin nhắn khách gửi gần nhất. `Sent to Messenger` nghĩa là Send API của Meta chấp nhận tin nhắn. `Delivery unconfirmed` nghĩa là kết quả từ Meta không chắc chắn, ví dụ timeout. Kiểm tra hội thoại Messenger trước khi thử gửi một yêu cầu mới. [Send API của Meta](https://www.postman.com/meta/messenger-platform-api/collection/iyp204x/messenger-platform-api)
 
+### Khi gửi hoặc tra tên bị từ chối
+
+- **Check Connection** kiểm tra danh tính Page qua Graph API. Nếu Meta trả HTTP 401, mã 190 với thông báo không giải mã được access token, tạo Page Access Token mới trong mục **Generate access tokens** của use case Messenger, chọn đúng Page rồi nhập trực tiếp ở Desk. Chạy **Check Connection** trước khi thử lại. [Mã lỗi Graph API](https://developers.facebook.com/docs/graph-api/guides/error-handling) · [Tạo Page Access Token](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start/)
+- Khi thử trong Development Mode, dùng đúng tài khoản Facebook đã chấp nhận vai trò Administrator, Developer hoặc Tester của app. Token Page cần quyền `pages_messaging` và do người có tác vụ nhắn tin cho Page cấp. Để kiểm tra, tester chủ động gửi một tin nhắn mới rồi xác nhận đã nhận câu trả lời từ CRM. [Thiết lập Messenger](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start/) · [Messenger Send API](https://developers.facebook.com/docs/messenger-platform/send-messages/)
+- **Look up Messenger name** dùng token Page để đọc `first_name,last_name` theo PSID của người đã nhắn vào Page. Nếu Meta từ chối, CRM giữ PSID và hiển thị nguyên nhân có thể xử lý. Chỉ xem xét **Business Asset User Profile Access** khi phản hồi của Meta xác định cần tính năng đó cho thao tác đọc tên. [Business Asset User Profile Access](https://developers.facebook.com/docs/features-reference/business-asset-user-profile-access/)
+- Khi Meta xác nhận từ chối gửi, CRM giữ lại bản nháp để nhân viên sửa lỗi rồi gửi lại. Quản trị viên thấy HTTP status, mã lỗi và subcode nếu Meta cung cấp. Log `social_messenger` chỉ ghi thao tác, loại lỗi và các mã đã lọc.
+
 ## Kiểm thử
 
 | Ca kiểm thử | Kỳ vọng |

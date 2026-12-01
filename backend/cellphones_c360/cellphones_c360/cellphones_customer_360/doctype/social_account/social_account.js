@@ -5,7 +5,19 @@ frappe.ui.form.on("Social Account", {
                 method: "cellphones_c360.api.social_inbox.check_connection",
                 args: { account: frm.doc.name },
                 freeze: true,
-                callback: () => frm.reload_doc(),
+                callback: ({ message }) => {
+                    const failure = message?.failure;
+                    if (failure) {
+                        const codes = [
+                            failure.http_status == null ? null : __("HTTP {0}", [failure.http_status]),
+                            failure.code == null ? null : __("Meta code {0}", [failure.code]),
+                            failure.subcode == null ? null : __("Subcode {0}", [failure.subcode]),
+                        ].filter(Boolean);
+                        const details = codes.length ? ` (${codes.join(", ")})` : "";
+                        frappe.msgprint({ title: __("Messenger connection failed"), message: failure.message + details });
+                    }
+                    frm.reload_doc();
+                },
             }));
         }
     },

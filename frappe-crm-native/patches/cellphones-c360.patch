@@ -6002,3 +6002,65 @@ index e111063..d7e1600 100644
 -- 
 2.47.3
 
+From 41d56d6965bb1b49ca65d294ef22d58c44fa1c7e Mon Sep 17 00:00:00 2001
+From: CellphoneS C360 <release@example.test>
+Date: Tue, 1 Dec 2026 12:07:00 +0000
+Subject: [PATCH] fix: explain Messenger Graph API failures in Social Inbox
+
+---
+ frontend/src/pages/SocialInbox.vue | 23 +++++++++++++++++++----
+ 1 file changed, 19 insertions(+), 4 deletions(-)
+
+diff --git a/frontend/src/pages/SocialInbox.vue b/frontend/src/pages/SocialInbox.vue
+index 1fed8ab..c2b1efb 100644
+--- a/frontend/src/pages/SocialInbox.vue
++++ b/frontend/src/pages/SocialInbox.vue
+@@ -341,6 +341,15 @@ async function refresh(quiet = false) {
+   await Promise.all([loadList(page.value, quiet), loadConversation({ quiet })])
+ }
+ 
++function failureText(failure) {
++  const codes = [
++    failure.http_status == null ? null : __('HTTP {0}', [failure.http_status]),
++    failure.code == null ? null : __('Meta code {0}', [failure.code]),
++    failure.subcode == null ? null : __('Subcode {0}', [failure.subcode]),
++  ].filter(Boolean)
++  return codes.length ? failure.message + ' (' + codes.join(', ') + ')' : failure.message
++}
++
+ async function change(method, params = {}) {
+   const name = selected.value
+   if (!name || changing.value) return
+@@ -350,6 +359,10 @@ async function change(method, params = {}) {
+   try {
+     const result = await socialRequest(method, { conversation: name, ...params }, true)
+     if (name === selected.value && method === 'refresh_profile' && !result.display_name) {
++      if (result.failure) {
++        error.value = failureText(result.failure)
++        return
++      }
+       notice.value = __('A Messenger display name is unavailable for this user.')
+     }
+     await refresh()
+@@ -380,12 +393,14 @@ async function send() {
+     }
+     const result = await socialRequest('send_message', { conversation: name, content, request_id: draftAttempt.key }, true)
+     if (selected.value !== name) return
+-    draft.value = ''
+     draftAttempt = null
+     if (result.delivery_status === 'Failed') {
+-      error.value = __('Messenger rejected this reply.')
+-    } else if (result.delivery_status === 'Unknown' || result.delivery_status === 'Sending') {
+-      notice.value = __('Delivery is unconfirmed. Check Messenger before sending again.')
++      error.value = result.failure ? failureText(result.failure) : __('Messenger rejected this reply.')
++    } else {
++      draft.value = ''
++      if (result.delivery_status === 'Unknown' || result.delivery_status === 'Sending') {
++        notice.value = result.failure ? failureText(result.failure) : __('Delivery is unconfirmed. Check Messenger before sending again.')
++      }
+     }
+     await Promise.all([loadList(), loadConversation({ jump: true })])
+   } catch (err) {
+-- 
+2.47.3
+
