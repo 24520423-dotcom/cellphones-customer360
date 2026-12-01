@@ -39,6 +39,8 @@ Khi cần theo dõi một lần **Xác minh và lưu**, thêm `--diagnostic-log 
 
 GET của Meta có thể chứa thêm tham số. Proxy yêu cầu mỗi tham số `hub.mode`, `hub.verify_token` và `hub.challenge` xuất hiện đúng một lần rồi chỉ chuyển ba giá trị này qua header nội bộ. Kiểm thử có Verify Token qua proxy để tránh ghi query vào access log của Frappe khi gọi thẳng cổng 8000.
 
+Ngày 01/12/2026, lượt xác minh thực tế đến tunnel nhưng bản proxy cũ trả HTTP 400 trước khi gọi Frappe. Sau khi cập nhật, lượt xác minh qua cùng URL có sáu trường query và ba khóa bổ sung. Frappe và proxy cùng trả HTTP 200. Proxy ghi nhận 10 byte plaintext khớp chính xác challenge sau 36,4 ms, và Meta hiển thị xác minh thành công.
+
 ## Meta for Developers
 
 1. Mở ứng dụng **CellphoneS Customer 360**, vào **Use Cases**, phần cấu hình tương tác khách hàng qua Messenger, rồi mở **Webhooks**.
