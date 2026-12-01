@@ -12,6 +12,7 @@ frappe.ui.form.on("Social Account", {
                             failure.http_status == null ? null : __("HTTP {0}", [failure.http_status]),
                             failure.code == null ? null : __("Meta code {0}", [failure.code]),
                             failure.subcode == null ? null : __("Subcode {0}", [failure.subcode]),
+                            failure.fbtrace_id ? __("Meta trace {0}", [failure.fbtrace_id]) : null,
                         ].filter(Boolean);
                         const details = codes.length ? ` (${codes.join(", ")})` : "";
                         frappe.msgprint({ title: __("Messenger connection failed"), message: failure.message + details });

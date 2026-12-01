@@ -16,17 +16,19 @@ CHANNEL = "Facebook Messenger"
 STATUSES = ("Open", "Pending", "Resolved")
 PAGE_ID = re.compile(r"[0-9]{1,40}")
 GRAPH_VERSION = re.compile(r"v[0-9]{1,3}\.0")
+FBTRACE_ID = re.compile(r"[A-Za-z0-9_-]{10,48}")
 PROFILE_FIELDS = "first_name,last_name"
 MAX_TEXT = 2000
 
 
 class GraphError(Exception):
-    def __init__(self, uncertain=False, *, reason="rejected", http_status=None, code=None, subcode=None):
+    def __init__(self, uncertain=False, *, reason="rejected", http_status=None, code=None, subcode=None, fbtrace_id=None):
         self.uncertain = uncertain
         self.reason = reason
         self.http_status = http_status
         self.code = code
         self.subcode = subcode
+        self.fbtrace_id = fbtrace_id
         super().__init__("Messenger Graph API request failed")
 
     @classmethod
@@ -36,9 +38,11 @@ class GraphError(Exception):
         code = error.get("code") if type(error.get("code")) is int else None
         subcode = error.get("error_subcode") if type(error.get("error_subcode")) is int else None
         message = error.get("message")
+        trace = error.get("fbtrace_id")
         reason = _graph_failure_reason(status, code, message.casefold() if isinstance(message, str) else "")
         return cls(uncertain=status >= 500 or 300 <= status < 400,
-                   reason=reason, http_status=status, code=code, subcode=subcode)
+                   reason=reason, http_status=status, code=code, subcode=subcode,
+                   fbtrace_id=trace if isinstance(trace, str) and FBTRACE_ID.fullmatch(trace) else None)
 
     def public_details(self, *, include_codes=False):
         messages = {
@@ -47,6 +51,7 @@ class GraphError(Exception):
             "app_proof": _("Meta rejected the app secret proof. Ask an administrator to check that the App Secret and Page Access Token belong to the same Meta app."),
             "app_role": _("Meta restricted this request to app roles. Check that the Facebook test account has accepted its role in the Meta app."),
             "messaging_permission": _("Meta requires pages_messaging for this Page. Ask an administrator to check the Page Access Token and app permission."),
+            "page_metadata_permission": _("Meta requires permission to read this Page's metadata."),
             "profile_permission": _("Meta requires Business Asset User Profile Access for this lookup. Ask an administrator to review access for this feature."),
             "profile_consent": _("Meta requires the person to interact with the Page before their profile can be read."),
             "permission": _("Meta denied this operation. Ask an administrator to check the app permissions and access for the Facebook account."),
@@ -54,13 +59,15 @@ class GraphError(Exception):
             "reply_window": _("Meta rejected the reply because the messaging window is closed. Wait for a new message from the customer."),
             "rate_limit": _("Meta temporarily limited requests to Messenger. Try again later."),
             "configuration": _("Ask an administrator to check the Messenger account credentials and Graph API version."),
-            "page_mismatch": _("The Page Access Token identifies a different account. Use a token for the configured Page."),
+            "unexpected_messenger_profile": _("Meta returned an unexpected response for this Page's Messenger profile."),
             "transport": _("Meta did not confirm the request. Check Messenger before sending the same reply again."),
         }
         fallback = messages["transport"] if self.uncertain else _("Meta rejected this Messenger request.")
         result = {"reason": self.reason, "message": messages.get(self.reason, fallback)}
         if include_codes:
             result.update(http_status=self.http_status, code=self.code, subcode=self.subcode)
+            if self.fbtrace_id:
+                result["fbtrace_id"] = self.fbtrace_id
         return result
 
 
@@ -87,6 +94,8 @@ def _graph_failure_reason(status, code, message):
         return "recipient_unavailable"
     if "pages_messaging" in message:
         return "messaging_permission"
+    if "pages_read_engagement" in message:
+        return "page_metadata_permission"
     if status == 403 or code in (3, 10, 200, 230):
         return "permission"
     return "rejected"
@@ -122,7 +131,10 @@ def graph(account, method, path, *, params=None, body=None):
     except ValueError:
         data = None
     if response.status_code != 200 or (isinstance(data, dict) and "error" in data):
-        raise GraphError.from_response(response.status_code, data)
+        failure = GraphError.from_response(response.status_code, data)
+        if failure.fbtrace_id in (token, secret, query["appsecret_proof"]):
+            failure.fbtrace_id = None
+        raise failure
     if not isinstance(data, dict):
         raise GraphError(uncertain=True, reason="transport", http_status=response.status_code)
     return data

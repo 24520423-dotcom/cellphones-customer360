@@ -156,8 +156,8 @@ def _message(row):
 
 def _graph_failure(operation, error, *, include_codes=False):
     frappe.logger("social_messenger").warning(
-        "Graph API %s failed: reason=%s http=%s code=%s subcode=%s",
-        operation, error.reason, error.http_status, error.code, error.subcode,
+        "Graph API %s failed: reason=%s http=%s code=%s subcode=%s fbtrace_id=%s",
+        operation, error.reason, error.http_status, error.code, error.subcode, error.fbtrace_id,
     )
     return error.public_details(include_codes=include_codes)
 
@@ -337,8 +337,9 @@ def check_connection(account):
         return {"status": account.connection_status}
     result = {}
     try:
-        if graph(account, "GET", "me", params={"fields": "id"}).get("id") != account.page_id:
-            raise GraphError(reason="page_mismatch")
+        profile = graph(account, "GET", f"{account.page_id}/messenger_profile", params={"fields": "get_started"})
+        if not isinstance(profile.get("data"), list):
+            raise GraphError(reason="unexpected_messenger_profile")
         result["status"] = "Connected"
     except GraphError as error:
         result = {"status": "Error", "failure": _graph_failure("connection", error, include_codes=True)}

@@ -212,6 +212,7 @@ class TestMessenger(FrappeTestCase):
                 "error": {
                     "code": 190, "error_subcode": 467,
                     "message": "The access token could not be decrypted: sensitive example value",
+                    "fbtrace_id": "AexampleTrace_12345",
                 },
             }
             failure = social_inbox.send_message(
@@ -221,6 +222,7 @@ class TestMessenger(FrappeTestCase):
             details = failure["failure"]
             self.assertEqual(details["reason"], "token_decryption")
             self.assertEqual((details["http_status"], details["code"], details["subcode"]), (401, 190, 467))
+            self.assertEqual(details["fbtrace_id"], "AexampleTrace_12345")
             self.assertNotIn("sensitive example value", str(details))
             info = social_inbox.check_connection(self.account.name)
             self.assertEqual(info["failure"], details)
@@ -232,6 +234,23 @@ class TestMessenger(FrappeTestCase):
             self.assertIsNone(profile["display_name"])
             self.assertEqual(profile["failure"]["reason"], "token_decryption")
             self.assertNotIn("code", profile["failure"])
+            self.assertNotIn("fbtrace_id", profile["failure"])
+
+    def test_connections_check_the_configured_pages_messenger_profile(self):
+        with patch("requests.request") as remote:
+            remote.return_value.status_code = 200
+            remote.return_value.json.return_value = {"data": []}
+            result = social_inbox.check_connection(self.account.name)
+            self.assertEqual(result, {"status": "Connected"})
+            self.assertEqual(remote.call_args.args, (
+                "GET", f"https://graph.facebook.com/{self.account.graph_version}/{self.account.page_id}/messenger_profile",
+            ))
+            self.assertEqual(remote.call_args.kwargs["params"]["fields"], "get_started")
+            self.assertIn("appsecret_proof", remote.call_args.kwargs["params"])
+            remote.return_value.json.return_value = {"id": self.account.page_id}
+            invalid = social_inbox.check_connection(self.account.name)
+            self.assertEqual(invalid["status"], "Error")
+            self.assertEqual(invalid["failure"]["reason"], "unexpected_messenger_profile")
 
     def test_graph_preserves_ambiguous_status_without_raw_response(self):
         with patch("requests.request") as remote:

@@ -15,7 +15,7 @@ Social Inbox chạy trong CRM native tại `/crm/social-inbox`. Nhân viên xử
 1. Với System Manager, mở **Social Account** trong Desk, ví dụ `http://crm.localhost:8000/app/social-account`.
 2. Tạo tài khoản với **Account Name** là `Nàng Thơ`, **Channel** là `Facebook Messenger`, **Page ID** là `1287737994416310` và **Graph API Version** là `v26.0`. Trường phiên bản có thể cấu hình theo phiên bản Graph API được hỗ trợ cho app. [Phiên bản Graph API](https://developers.facebook.com/docs/graph-api/changelog/versions/)
 3. Nhập **Page Access Token** và **App Secret** trực tiếp vào các trường Password. Frappe Desk chấp nhận Page Access Token tối đa 512 ký tự. Tạo **Verify Token** ngẫu nhiên, riêng cho webhook, dùng chuỗi hex 64 ký tự và lưu cùng chỗ quản lý secret của nhóm.
-4. Bật **Active**, lưu và chọn **Check Connection**. `Connected` xác nhận token truy cập được đúng Page ID. Việc xác nhận webhook và gửi tin thực tế có các bước kiểm thử riêng ở dưới.
+4. Bật **Active**, lưu và chọn **Check Connection**. `Connected` xác nhận token có thể truy cập Messenger Profile của Page ID đã cấu hình. Việc xác nhận webhook và gửi tin thực tế có các bước kiểm thử riêng ở dưới.
 
 ## Callback HTTPS
 
@@ -63,10 +63,11 @@ Reply chỉ gửi text trong 24 giờ tính từ tin nhắn khách gửi gần n
 
 ### Khi gửi hoặc tra tên bị từ chối
 
-- **Check Connection** kiểm tra danh tính Page qua Graph API. Nếu Meta trả HTTP 401, mã 190 với thông báo không giải mã được access token, tạo Page Access Token mới trong mục **Generate access tokens** của use case Messenger, chọn đúng Page rồi nhập trực tiếp ở Desk. Chạy **Check Connection** trước khi thử lại. [Mã lỗi Graph API](https://developers.facebook.com/docs/graph-api/guides/error-handling) · [Tạo Page Access Token](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start/)
+- **Check Connection** đọc `GET /{page_id}/messenger_profile?fields=get_started` bằng Page Access Token và App Secret proof. API có thể trả danh sách rỗng nếu app chưa thiết lập nút Get Started. Truy vấn `GET /me?fields=id,name` đọc metadata Page và có thể bị Meta trả HTTP 400, mã 100, khi token chỉ có quyền nhắn tin. Nếu cần kiểm tra token thuộc Page nào và có quyền gì, dùng **Access Token Debugger** của Meta. [Graph API Page](https://developers.facebook.com/docs/graph-api/reference/page/) · [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/)
+- Nếu Meta trả HTTP 401, mã 190 với thông báo không giải mã được access token, kiểm tra lại giá trị đã nhập. Nếu token thực sự không hợp lệ, tạo Page Access Token mới trong mục **Generate access tokens** của use case Messenger, chọn đúng Page rồi nhập trực tiếp ở Desk. Chạy **Check Connection** trước khi thử lại. [Mã lỗi Graph API](https://developers.facebook.com/docs/graph-api/guides/error-handling) · [Tạo Page Access Token](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start/)
 - Khi thử trong Development Mode, dùng đúng tài khoản Facebook đã chấp nhận vai trò Administrator, Developer hoặc Tester của app. Token Page cần quyền `pages_messaging` và do người có tác vụ nhắn tin cho Page cấp. Để kiểm tra, tester chủ động gửi một tin nhắn mới rồi xác nhận đã nhận câu trả lời từ CRM. [Thiết lập Messenger](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start/) · [Messenger Send API](https://developers.facebook.com/docs/messenger-platform/send-messages/)
 - **Look up Messenger name** dùng token Page để đọc `first_name,last_name` theo PSID của người đã nhắn vào Page. Nếu Meta từ chối, CRM giữ PSID và hiển thị nguyên nhân có thể xử lý. Chỉ xem xét **Business Asset User Profile Access** khi phản hồi của Meta xác định cần tính năng đó cho thao tác đọc tên. [Business Asset User Profile Access](https://developers.facebook.com/docs/features-reference/business-asset-user-profile-access/)
-- Khi Meta xác nhận từ chối gửi, CRM giữ lại bản nháp để nhân viên sửa lỗi rồi gửi lại. Quản trị viên thấy HTTP status, mã lỗi và subcode nếu Meta cung cấp. Log `social_messenger` chỉ ghi thao tác, loại lỗi và các mã đã lọc.
+- Khi Meta xác nhận từ chối gửi, CRM giữ lại bản nháp để nhân viên sửa lỗi rồi gửi lại. Quản trị viên thấy HTTP status, mã lỗi và subcode nếu Meta cung cấp. Nút **Check Connection** cũng hiển thị mã trace hợp lệ. Log `social_messenger` chỉ ghi thao tác, loại lỗi và các mã đã lọc.
 
 ## Kiểm thử
 
