@@ -46,7 +46,7 @@ Công thức: CLV = (AOV × F × 10% − Cs) × 3 − CAC.
 
 ## 2. Test Case và kết quả
 
-Chạy tự động (14 test, tất cả đạt):
+Chạy tự động (19 test, tất cả đạt: TC01–TC15 và 5 trường hợp review độc lập):
 
 ```powershell
 docker exec -u frappe -w /home/frappe/frappe-bench <container> bench --site crm.localhost run-tests --app cellphones_c360 --module cellphones_c360.cellphones_customer_360.doctype.c360_customer_cost.test_c360_customer_cost
@@ -73,12 +73,14 @@ docker exec -u frappe -w /home/frappe/frappe-bench <container> bench --site crm.
 **Kiểm thử tích hợp trên giao diện (trình duyệt):** mở `/crm/customer360/CUST-00009` → tab *Customer Value & Cost* hiển thị
 ABC 255.000, CLV 3.300.000, Medium Value. Ghi thêm 1 lượt tư vấn (30.000) → ABC 285.000, CLV 3.210.000; xóa bản ghi → về lại 255.000 và 3.300.000.
 
-Hồi quy: các test hiện có của nhóm `test_permissions`, `test_customer_order`, `test_customer_support_ticket` vẫn đạt.
+Các trường hợp review độc lập (lớp `TestCustomerCostReview`): đơn chưa thanh toán và đơn hoàn tiền không được tính; cửa sổ quan sát 6 tháng quy về năm đúng (F và Cs nhân đôi); CAC không lọt vào chi phí phục vụ và đơn ngoài cửa sổ bị bỏ qua; **chi phí đi theo khách khi gộp Golden Record** (`costs_moved`); nhân viên phòng ban chỉ thấy chi phí do mình ghi.
+
+Hồi quy: các test hiện có của nhóm `test_merge`, `test_permissions`, `test_c360_customer`, `test_customer_order`, `test_customer_support_ticket` vẫn đạt.
 Chạy toàn bộ `--app cellphones_c360` trên site mới báo lỗi do thiếu user `crm.user1@example.com` khi tạo test record của CRM Lead; lỗi này thuộc môi trường, không liên quan A4.5.
 
 Chưa kiểm thử: tự động ghi nhận chi phí từ Support Ticket (phần nâng cao, chưa làm), trình duyệt di động, tải lớn.
 
-Minh chứng: `screenshots/a45-customer-value-cost-mai.jpg`, `screenshots/a45-cost-activity-list.jpg`.
+Minh chứng: thư mục `evidence/a45/` (xem `evidence/a45/README.md`).
 
 ## 3. Kịch bản demo (chị Mai)
 

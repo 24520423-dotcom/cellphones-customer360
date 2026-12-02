@@ -80,7 +80,7 @@ Chị Nguyễn Thị Mai: AOV 8.000.000, F = 2, M = 10%, Cs = 255.000 (ABC) + 14
 - Giao diện quản lý hoạt động và ghi nhận chi phí dùng CRUD chuẩn của Frappe Desk: `/app/c360-cost-activity`, `/app/c360-customer-cost`, `/app/c360-clv-settings`.
 - Tính ABC: `validate()` của `C360 Cost Activity` tự tính đơn giá; `C360 Customer Cost` tự lấy đơn giá của kỳ, lưu lại và tính tổng.
 - Tính CLV: hàm `calculate_customer_clv` đọc đơn hợp lệ, chi phí và tham số, trả kết quả cho API.
-- Tích hợp: tab **Customer Value & Cost** trong trang chi tiết Customer 360 (component Vue `CustomerValueCost.vue`) hiển thị 9 chỉ số, biểu đồ cơ cấu chi phí theo hoạt động, lịch sử chi phí, kỳ tính và các giả định; có trạng thái đang tải, lỗi và chưa đủ dữ liệu; chỉ hiện cho người có quyền. Màu đỏ, trắng, đen theo giao diện của nhóm. Hình minh họa: `screenshots/a45-customer-value-cost-mai.jpg`.
+- Tích hợp: tab **Customer Value & Cost** trong trang chi tiết Customer 360 (component Vue `CustomerValueCost.vue`) hiển thị 9 chỉ số, biểu đồ cơ cấu chi phí theo hoạt động, lịch sử chi phí, kỳ tính và các giả định; có trạng thái đang tải, lỗi và chưa đủ dữ liệu; chỉ hiện cho người có quyền. Màu đỏ, trắng, đen theo giao diện của nhóm. Hình minh họa: `evidence/a45/01-customer-value-cost-mai-medium.jpg`.
 
 ## 7. Dữ liệu và kết quả thực nghiệm
 
@@ -95,7 +95,7 @@ Bộ dữ liệu demo gồm 12 khách (11 khách mới và 1 khách có sẵn c�
 | Bùi Gia Hân | 3.000.000 | 670.000 | 300.000 | −1.410.000 | Negative |
 | Ngô Khánh Linh | 0 | 60.000 | 300.000 | không có | Insufficient Data |
 
-**Kiểm thử:** 14 test tự động bao phủ TC01–TC15 đều đạt; kiểm thử tích hợp trên giao diện (ghi thêm một chi phí, ABC và CLV cập nhật, rồi hoàn lại) đạt. Kết quả hệ thống khớp tính thủ công ở các khách Mai, Hà, Hân.
+**Kiểm thử:** 19 test tự động (TC01–TC15 và 5 trường hợp review độc lập) đều đạt; kiểm thử tích hợp trên giao diện (ghi thêm một chi phí, ABC và CLV cập nhật, rồi hoàn lại) đạt. Kết quả hệ thống khớp tính thủ công ở các khách Mai, Hà, Hân.
 
 ## 8. Phân tích và đánh giá
 
@@ -113,10 +113,12 @@ Bộ dữ liệu demo gồm 12 khách (11 khách mới và 1 khách có sẵn c�
 
 ## 10. Tài liệu tham khảo
 
-1. Cooper, R. và Kaplan, R. S. (1988). *Measure Costs Right: Make the Right Decisions*. Harvard Business Review, 66(5), 96–103.
-2. Kaplan, R. S. và Cooper, R. (1998). *Cost & Effect: Using Integrated Cost Systems to Drive Profitability and Performance*. Harvard Business School Press.
-3. Gupta, S., Hanssens, D., Hardie, B., Kahn, W., Kumar, V., Lin, N., Ravishanker, N. và Sriram, S. (2006). *Modeling Customer Lifetime Value*. Journal of Service Research, 9(2), 139–155.
-4. Kumar, V. và Reinartz, W. (2012). *Customer Relationship Management: Concept, Strategy, and Tools* (ấn bản 2). Springer.
-5. Frappe Framework Documentation, https://frappeframework.com/docs (DocType, Controllers, Permissions, Whitelisted Methods).
+Các nguồn dưới đây đã được đối chiếu với mục lục thư viện hoặc trang nhà xuất bản ngày 02/12/2026 (thông tin thư mục, không phải toàn văn).
 
-> Lưu ý: nên đối chiếu số trang và ấn bản với thư viện trước khi nộp.
+1. Cooper, R. và Kaplan, R. S. (1988). *Measure Costs Right: Make the Right Decisions*. Harvard Business Review, số tháng 9–10/1988, trang 96–103. https://store.hbr.org/product/measure-costs-right-make-the-right-decisions/88503
+2. Kaplan, R. S. và Cooper, R. (1998). *Cost & Effect: Using Integrated Cost Systems to Drive Profitability and Performance*. Harvard Business School Press. ISBN 0-87584-788-9.
+3. Gupta, S., Hanssens, D., Hardie, B., Kahn, W., Kumar, V., Lin, N., Ravishanker, N. và Sriram, S. (2006). *Modeling Customer Lifetime Value*. Journal of Service Research, 9(2), 139–155. DOI: 10.1177/1094670506293810.
+4. Kumar, V. và Reinartz, W. (2012). *Customer Relationship Management: Concept, Strategy, and Tools* (ấn bản 2). Springer. DOI: 10.1007/978-3-642-20110-3.
+5. Frappe Framework Documentation: *Controllers* (https://frappeframework.com/docs/user/en/basics/doctypes/controllers), *Hooks* (https://frappeframework.com/docs/user/en/python-api/hooks) và *REST API* (https://docs.frappe.io/framework/user/en/api/rest).
+
+Ghi chú: volume/số phát hành của bài báo (1) và nội dung chi tiết từng chương của các sách chưa được đối chiếu toàn văn, nên báo cáo chỉ trích dẫn ở mức khái niệm (định nghĩa ABC, CLV), không trích số trang hay câu chữ cụ thể.

@@ -10,8 +10,11 @@ Nhánh: `feature/customer-cost-clv` (tách từ `feature/frappe-crm-native`). Ch
 | Logic dùng chung | `cellphones_c360/cost_clv.py`, `cost_permissions.py` |
 | API | `cellphones_c360/api/customer_cost.py` |
 | Dữ liệu demo | `cellphones_c360/cost_demo.py` |
+| Gộp khách (Golden Record) | `api/merge.py`: thêm hàm `_cost_dependencies` và bước chuyển chi phí sang hồ sơ giữ lại (20 dòng thêm, không đổi dòng cũ; `moved` giữ nguyên, thêm khóa `costs_moved`) |
 | Hooks | `hooks.py`: thêm 2 dòng cho `C360 Customer Cost` ở `permission_query_conditions` và `has_permission` (không sửa dòng của thành viên khác) |
 | Giao diện | `frappe-crm-native/patches/customer-cost-clv.patch` (patch **riêng**, không sửa `cellphones-c360.patch`) |
+| Script Windows | `scripts/a45/Khoi-dong-A45.bat`, `Tat-A45.bat` |
+| Minh chứng | `evidence/a45/` |
 | Tài liệu | `docs/design/a45-*.md`, `docs/api/customer-cost-api.md`, `docs/testing/a45-test-and-demo.md` |
 
 ## Cài trên máy thành viên khác
