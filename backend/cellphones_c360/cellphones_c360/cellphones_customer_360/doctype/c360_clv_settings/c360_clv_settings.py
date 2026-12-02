@@ -9,6 +9,7 @@ from frappe.utils import flt
 
 class C360CLVSettings(Document):
     def validate(self):
+        self.currency = "VND"
         if not 0 <= flt(self.gross_margin_percent) <= 100:
             frappe.throw(_("Gross Margin must be between 0 and 100."))
         if flt(self.retention_years) <= 0:

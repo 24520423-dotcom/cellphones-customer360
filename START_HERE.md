@@ -7,7 +7,7 @@ Dành cho người không rành lập trình. Toàn bộ số liệu là **dữ 
 | Thứ | Đường dẫn |
 |---|---|
 | Thư mục dự án | `C:\Users\Lenovo\Downloads\CRM-CellphoneS\repo` |
-| Nhánh Git | `feature/customer-cost-clv` (chưa đưa lên GitHub) |
+| Nhánh Git | `feature/customer-cost-clv` (nhánh bàn giao A4.5) |
 | Website Frappe CRM | http://crm.localhost:8001/crm |
 | Trang Customer 360 của chị Mai | http://crm.localhost:8001/crm/customer360/CUST-00009 |
 | Giao diện quản trị (Desk) | http://crm.localhost:8001/app |
@@ -49,6 +49,16 @@ Lần đầu vào CRM có màn hình "Set up Frappe CRM": bấm **Skip setup**. 
 | CUST-00017 | Hoàng Đức Anh | −595.000 | Negative | |
 | CUST-00018 | Ngô Khánh Linh | – | Insufficient Data | Chưa có đơn, không gán 0 |
 | CUST-00019 | Đỗ Thế Vinh | – | Insufficient Data | Chỉ có đơn bị hủy |
+| CUST-00020 | Nguyễn Minh Phúc | 6.120.000 | High | Khách bổ sung sau nghiệm thu |
+| CUST-00021 | Trần Tường Vy | 3.125.000 | Medium | |
+| CUST-00022 | Lê Anh Khoa | 970.000 | Low | |
+| CUST-00023 | Phạm Hải Yến | −490.000 | Negative | |
+| CUST-00024 | Vũ Hoàng Sơn | – | Insufficient Data | Chưa có đơn |
+| CUST-00025 | Đặng Ngọc Thảo | – | Insufficient Data | Đơn hủy |
+| CUST-00026 | Bùi Quốc Duy | 5.758.000 | High | Mua lại |
+| CUST-00027 | Hoàng Bình An | 2.080.000 | Medium | |
+
+Bộ A4.5 hiện có 20 khách, 75 dòng chi phí. ID trên thuộc site hiện tại; site mới tìm khách theo tên/email. Kết quả sửa lỗi và nghiệm thu mới nhất ở `NGHIEM_THU_A45.md`.
 
 Các số trên tính ngày 02/12/2026. Vì kỳ quan sát là 12 tháng gần nhất, một số khách sẽ đổi kết quả sau tháng 2/2027 khi đơn cũ ra khỏi kỳ.
 
@@ -75,6 +85,8 @@ docker exec -u frappe -w /home/frappe/frappe-bench cellphones-c360-source-frappe
 ```
 
 Kết quả đúng: `Ran 19 tests … OK`.
+
+Kiểm tra toàn bộ app sau sửa: thay `--module ...` bằng `--skip-test-records --skip-before-tests`. Lượt kiểm tra hiện tại đạt **76/76**; gồm cả 14 test mới bảo vệ các lỗi nghiệm thu.
 
 ## 8. Trình diễn trước giảng viên (5–7 phút)
 

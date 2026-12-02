@@ -5,6 +5,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "currency",
   "cost_section",
   "customer",
   "activity",
@@ -21,6 +22,14 @@
   "notes"
  ],
  "fields": [
+  {
+   "fieldname": "currency",
+   "fieldtype": "Data",
+   "label": "Currency",
+   "default": "VND",
+   "hidden": 1,
+   "read_only": 1
+  },
   {
    "fieldname": "cost_section",
    "fieldtype": "Section Break",
@@ -80,7 +89,9 @@
    "description": "Allocated (ABC) activities use the Activity Rate saved at posting time. Direct costs use the actual amount.",
    "fieldname": "unit_cost",
    "fieldtype": "Currency",
-   "label": "Unit Cost / Actual Amount"
+   "label": "Unit Cost / Actual Amount",
+   "options": "currency",
+   "precision": "6"
   },
   {
    "default": "0",
@@ -88,7 +99,9 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Total Cost",
-   "read_only": 1
+   "read_only": 1,
+   "options": "currency",
+   "precision": "0"
   },
   {
    "default": "0",

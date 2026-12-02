@@ -7,6 +7,7 @@ from frappe import _
 from frappe.utils import add_days, add_months, flt, getdate, nowdate
 
 from cellphones_c360.api.access import get_scoped_document
+from cellphones_c360.cost_permissions import allowed_cost_categories
 from cellphones_c360.cost_clv import (
     ACTIVITY, ALLOCATED, COST, activity_names, calculate_customer_clv, cost_rows, get_settings,
     is_management, require_management,
@@ -51,6 +52,11 @@ def get_cost_activities(active_only=1, on_date=None):
     if not frappe.has_permission(ACTIVITY, "read"):
         frappe.throw(_("You do not have access to cost activities."), frappe.PermissionError)
     filters = {}
+    categories = allowed_cost_categories()
+    if categories is not None:
+        if not categories:
+            return []
+        filters["cost_category"] = ["in", sorted(categories)]
     if int(active_only):
         filters["is_active"] = 1
     if on_date:
@@ -96,17 +102,21 @@ def get_customer_costs(customer=None, from_date=None, to_date=None, page=1, page
     filters = {"posting_date": ["between", [start, end]]}
     if customer:
         filters["customer"] = customer
+    offset = (page - 1) * page_size
     rows = frappe.get_list(
         COST, filters=filters, order_by="posting_date desc, name desc",
         fields=["name", "customer", "activity", "cost_category", "posting_date", "quantity", "unit_cost",
                 "total_cost", "reference_doctype", "reference_name", "notes", "is_simulated"],
-        limit_page_length=0,
+        limit_start=offset, limit_page_length=page_size,
     )
+    totals = frappe.get_list(
+        COST, filters=filters, fields=["count(name) as row_count", "sum(total_cost) as amount"],
+        limit_page_length=0,
+    )[0]
     names = activity_names()
     items = [dict(row, activity_name=(names.get(row.activity) or {}).get("activity_name")) for row in rows]
-    offset = (page - 1) * page_size
-    return {"items": items[offset:offset + page_size], "page": page, "page_size": page_size, "total": len(items),
-            "total_cost": sum(flt(row.total_cost) for row in rows)}
+    return {"items": items, "page": page, "page_size": page_size, "total": int(totals.row_count),
+            "total_cost": flt(totals.amount)}
 
 
 def _abc_rows(rows):
@@ -149,7 +159,12 @@ def get_abc_summary(from_date=None, to_date=None, customer=None):
     if customer:
         _customer(customer)
     start, end = _range(from_date, to_date)
-    rows = cost_rows(customer, start, end)
+    # A management role does not bypass customer-level User Permissions.
+    permitted = [customer] if customer else frappe.get_list(
+        "C360 Customer", filters={"merged_into": ["is", "not set"]}, pluck="name",
+        limit_page_length=0,
+    )
+    rows = cost_rows(customer, start, end, permitted_customers=permitted)
     activities, by_category = _abc_rows(rows)
     per_customer = defaultdict(float)
     for row in rows:
@@ -170,6 +185,7 @@ def get_abc_summary(from_date=None, to_date=None, customer=None):
         })
     return {
         "from_date": str(start), "to_date": str(end), "total_cost": sum(flt(row.total_cost) for row in rows),
+        "allocation_scope": "selected customer" if customer else "permitted customers",
         "by_activity": activities, "by_category": by_category, "pools": pools,
         "by_customer": [{"customer": key, "total_cost": value} for key, value in
                         sorted(per_customer.items(), key=lambda pair: -pair[1])],

@@ -113,12 +113,18 @@ def lifetime_revenue(customer, end):
     return sum(flt(row.total_amount) for row in rows if is_confirmed_purchase(row))
 
 
-def cost_rows(customer=None, start=None, end=None):
+def cost_rows(customer=None, start=None, end=None, permitted_customers=None):
     filters = {}
     if customer:
         filters["customer"] = customer
     if start and end:
         filters["posting_date"] = ["between", [start, end]]
+    elif end:
+        filters["posting_date"] = ["<=", end]
+    if permitted_customers is not None:
+        if not permitted_customers:
+            return []
+        filters["customer"] = ["in", permitted_customers]
     return frappe.get_all(
         COST, filters=filters,
         fields=["name", "customer", "activity", "cost_category", "posting_date", "quantity",
@@ -142,7 +148,8 @@ def calculate_customer_clv(customer, as_of=None):
     orders = valid_orders(customer, start, end)
     window_costs = cost_rows(customer, add_days(start, 1), end)
     acquisition = sum(
-        flt(row.total_cost) for row in cost_rows(customer) if row.cost_category == ACQUISITION_CATEGORY
+        flt(row.total_cost) for row in cost_rows(customer, end=end)
+        if row.cost_category == ACQUISITION_CATEGORY
     )
     service = [row for row in window_costs if row.cost_category != ACQUISITION_CATEGORY]
     abc = sum(flt(row.total_cost) for row in service if _is_allocated(row))

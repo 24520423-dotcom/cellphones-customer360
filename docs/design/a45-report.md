@@ -62,7 +62,7 @@ Quan hệ: `C360 Customer` 1—n `C360 Customer Cost` n—1 `C360 Cost Activity`
 
 **Thiết kế API** (`api/customer_cost.py`): `get_cost_activities`, `create_customer_cost`, `get_customer_costs`, `get_abc_summary`, `calculate_clv`, `get_customer_value_summary`, `get_customer_value_report` (chi tiết ở `docs/api/customer-cost-api.md`). Mọi công thức nằm ở `cost_clv.py` và dùng chung.
 
-**Phân quyền.** Dùng Role sẵn có của nhóm, không tạo Role mới: System Manager và Sales Manager quản lý và xem toàn bộ; các Role phòng ban (CSKH, Vận hành, Marketing) chỉ ghi nhận và chỉ thấy chi phí do mình ghi, không xem được CLV và ABC tổng hợp.
+**Phân quyền.** Dùng Role sẵn có của nhóm, không tạo Role mới: System Manager cấu hình; Sales Manager quản lý và xem theo User Permission của khách. Các Role phòng ban chỉ ghi category được giao và chỉ thấy chi phí do mình ghi, không xem CLV/ABC tổng hợp. CSKH ghi COST-03/04, Vận hành COST-02/04, Marketing COST-01/05/06. Chứng từ nguồn phải đọc được và cùng khách; driver tổng của kỳ là giới hạn phân bổ, được khóa giao dịch khi ghi nhận.
 
 ## 5. Phương pháp tính toán
 
@@ -84,7 +84,7 @@ Chị Nguyễn Thị Mai: AOV 8.000.000, F = 2, M = 10%, Cs = 255.000 (ABC) + 14
 
 ## 7. Dữ liệu và kết quả thực nghiệm
 
-Bộ dữ liệu demo gồm 12 khách (11 khách mới và 1 khách có sẵn của nhóm, chỉ bổ sung chi phí), 10 hoạt động, 53 bản ghi chi phí. Kết quả chính (đầy đủ ở `docs/testing/a45-test-and-demo.md`):
+Bộ dữ liệu demo gồm 20 khách có chi phí, 10 hoạt động và 75 bản ghi chi phí. Trên site hiện có: 19 khách A4.5 và 1 khách dùng chung của nhóm; trên site mới chưa có khách dùng chung, seed tự tạo hồ sơ đa kênh thay thế. Hai kỳ ABC là tháng 10 và tháng 12/2026 khi seed ngày 02/12/2026. Kết quả chính (đầy đủ ở `docs/testing/a45-test-and-demo.md`):
 
 | Khách | Doanh thu | Chi phí phục vụ/năm | CAC | CLV | Nhóm |
 |---|---:|---:|---:|---:|---|
@@ -95,7 +95,7 @@ Bộ dữ liệu demo gồm 12 khách (11 khách mới và 1 khách có sẵn c�
 | Bùi Gia Hân | 3.000.000 | 670.000 | 300.000 | −1.410.000 | Negative |
 | Ngô Khánh Linh | 0 | 60.000 | 300.000 | không có | Insufficient Data |
 
-**Kiểm thử:** 19 test tự động (TC01–TC15 và 5 trường hợp review độc lập) đều đạt; kiểm thử tích hợp trên giao diện (ghi thêm một chi phí, ABC và CLV cập nhật, rồi hoàn lại) đạt. Kết quả hệ thống khớp tính thủ công ở các khách Mai, Hà, Hân.
+**Kiểm thử sau sửa nghiệm thu:** toàn app 76/76 đạt, gồm 19 test A4.5 ban đầu, 14 test bảo vệ lỗi nghiệm thu và 43 test chức năng nền. Bộ mới kiểm tra scope Sales Manager, CAC tương lai, category lịch sử, chứng từ đúng khách/quyền đọc, giới hạn pool, mapping phòng ban, số không hữu hạn, VND, phân trang và replay 20 khách. Kết quả 12 khách cũ không đổi; bảng 8 khách bổ sung ở tài liệu test. Xem kết quả tái nghiệm thu trong `NGHIEM_THU_A45.md`.
 
 ## 8. Phân tích và đánh giá
 

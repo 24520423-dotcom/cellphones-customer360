@@ -1,5 +1,7 @@
 # CellphoneS Customer 360
 
+> **A4.5 (02/12/2026):** nhánh `feature/customer-cost-clv` bổ sung quản lý chi phí, ABC/CLV, 20 khách demo và kiểm thử sửa lỗi nghiệm thu. Toàn app hiện đạt 76/76 test. Xem [hướng dẫn A4.5](START_HERE.md), [báo cáo nghiệm thu](NGHIEM_THU_A45.md) và [bàn giao A4.5](docs/deployment/a45-handover.md). Các phần hiện trạng bên dưới mô tả nền Customer 360 tại thời điểm 24/11.
+
 Hệ thống CRM phục vụ nhân viên CellphoneS quản lý hồ sơ khách hàng tập trung, theo dõi cơ hội bán hàng, đơn hàng và hoạt động chăm sóc sau bán. Đây là đồ án học tập, sử dụng dữ liệu demo, không phải hệ thống chính thức của CellphoneS.
 
 ## 1. Mục tiêu và phạm vi

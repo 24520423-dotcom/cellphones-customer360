@@ -19,6 +19,10 @@ Nhánh: `feature/customer-cost-clv` (tách từ `feature/frappe-crm-native`). Ch
 
 ## Cài trên máy thành viên khác
 
+**Luồng tự động hiện tại:** `setup-source.ps1 -Mode New` và `-Mode Update` đã nhận đủ `cellphones-c360.patch` rồi `customer-cost-clv.patch`; dùng patch-id để bỏ qua commit đã có. Chế độ New cài editable custom app ngay sau `bench init`, trước lệnh Frappe đầu tiên, tránh lỗi app bind-mount đã nằm trong `apps.txt` nhưng chưa import được. Có thể truyền `-AdministratorPassword` dạng SecureString khi tự động kiểm tra; không ghi mật khẩu vào file trong Git.
+
+Phần lệnh thủ công dưới đây dành cho khôi phục hoặc môi trường chưa dùng luồng tự động. Không áp lại patch đã tồn tại. Sau migrate, chạy seed để có 20 khách demo; seed giữ nguyên ngày/số tiền các dòng cũ. Mã khách trên site mới khác site hiện tại, nên tìm theo email `mai@a45.example.test`.
+
 Thư mục `backend/cellphones_c360` được bind-mount vào container nên backend có sẵn ngay. Từ container Frappe (thay `<container>` bằng tên thật, ví dụ `crm-frappe-1`):
 
 1. Áp patch giao diện vào repo Frappe CRM trong container (chỉ một lần):
@@ -37,6 +41,8 @@ Thư mục `backend/cellphones_c360` được bind-mount vào container nên bac
 
 ## Lưu ý
 
-- Script `deployment/cellphones-c360/setup.ps1 -Mode New` hiện bị lỗi trên máy mới: `bench init --ignore-exist` thấy app `cellphones_c360` đã được mount nên ghi vào `apps.txt` trước khi cài, khiến mọi lệnh `bench` sau đó báo `No module named 'cellphones_c360'`. Lỗi này có từ trước A4.5 và chưa được sửa trong nhánh này. Cần nhóm xem lại.
+- Đã sửa bootstrap app bind-mount và bổ sung patch A4.5 vào release tự động; kết quả triển khai sạch và kiểm thử được cập nhật trong `NGHIEM_THU_A45.md`.
+- Migration `a45_integrity` thêm VND và chỉ thu hẹp kỳ demo hai tháng thành tháng đầu khi mọi chi phí của activity đều là A45-DEMO giả lập, có ngày thuộc tháng đầu. Không xóa hoặc đổi số tiền/ngày ghi lịch sử; period không đủ điều kiện được giữ nguyên để người quản lý xem xét.
+- Trước khi cập nhật site, tạo backup; không dùng `down -v`. Quyền phòng ban ghi COST-03/04 (CSKH), COST-02/04 (Vận hành), COST-01/05/06 (Marketing); hoạt động khác bị chặn ở validate, kể cả truy cập Desk trực tiếp.
 - Không có mật khẩu, API Key hay Secret nào trong source. Dữ liệu demo toàn bộ là giả lập.
 - Chưa kiểm thử: tự động ghi nhận chi phí từ Support Ticket (phần nâng cao, chưa làm).

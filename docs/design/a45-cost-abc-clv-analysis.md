@@ -50,7 +50,15 @@ Dữ liệu sẵn có (khảo sát Giai đoạn 1): `C360 Customer`, `Customer O
 | 8 | Tổng hợp chi phí theo khách, theo loại, theo thời gian | CRM (API) | `customer_cost.py` |
 | 9 | Dùng chi phí phục vụ + CAC để tính CLV, phân nhóm khách | CRM (API) | `calculate_clv` |
 
-Quyền theo Role sẵn có của nhóm: Administrator/System Manager cấu hình và xem toàn bộ; **Sales Manager** xem và quản lý chi phí; `C360 Customer Service`, `C360 Operations`, `C360 Marketing` chỉ ghi nhận hoạt động thuộc phòng ban mình; người khác không truy cập được. Không tạo Role mới.
+Quyền theo Role sẵn có: Administrator/System Manager cấu hình; Sales Manager xem và quản lý trong phạm vi User Permission. Mọi API tổng hợp cũng lọc tập khách được phép đọc. Không tạo Role mới.
+
+| Phòng ban | Nhóm được ghi nhận |
+|---|---|
+| C360 Customer Service | COST-03 Support, COST-04 After-sales Care |
+| C360 Operations | COST-02 Consulting, COST-04 After-sales Care |
+| C360 Marketing | COST-01 Acquisition, COST-05 Email Marketing, COST-06 Loyalty |
+
+Nhân viên chỉ xem dòng chi phí do mình ghi; quyền khách hàng vẫn được kiểm tra, Marketing còn cần consent. Ghi vượt tổng driver của kỳ bị từ chối. Chứng từ nguồn phải đọc được và thuộc đúng khách. Hoạt động đã có chi phí khóa cả định mức, category, tên và đơn vị driver; đơn vị tiền tệ của ba DocType là VND. CAC chỉ tích lũy đến ngày tính CLV, bao gồm CAC trước cửa sổ quan sát.
 
 ## 4. Bộ giả định chi phí (giả lập)
 
@@ -78,7 +86,7 @@ Ngưỡng và M, T là giả định đồ án, không phải quy định của 
 
 ### 4.3 Quy đổi về năm
 
-Kỳ quan sát mặc định là **12 tháng gần nhất** (cấu hình `observation_months`). Hệ thống **không ngoại suy** dữ liệu ngắn hơn 12 tháng:
+Kỳ quan sát mặc định là **12 tháng gần nhất** (cấu hình `observation_months`). Hệ thống không suy tần suất từ tuổi quan hệ của từng khách; quy đổi theo độ dài cửa sổ cấu hình:
 
 - Tần suất mua `F = số đơn hợp lệ trong kỳ × 12 / observation_months`. Với kỳ 12 tháng, F chính là số đơn hợp lệ trong 12 tháng gần nhất.
 - Chi phí phục vụ năm `Cs = tổng chi phí phục vụ trong kỳ × 12 / observation_months`.

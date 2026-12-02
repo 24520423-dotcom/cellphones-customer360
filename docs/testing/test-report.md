@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử
 
+> Cập nhật A4.5 ngày 02/12/2026: toàn app **76/76 đạt** trên site hiện có (57,026 giây) và site Docker cài sạch (17,172 giây). Có 14 regression test mới; cài New/Update/Verify đã kiểm chứng trên project riêng. Xem `NGHIEM_THU_A45.md` và minh chứng 06–08 trong `evidence/a45/`. Phần dưới là báo cáo nền trước A4.5, giữ để truy vết.
+
 Kiểm thử thực hiện trên `crm.localhost`, Frappe 15.126.1, CRM 1.92.0 và MariaDB trong Docker phát triển hiện có. Chrome headless dùng tài khoản thử với dữ liệu `example.test`.
 
 | Hạng mục | Kết quả |

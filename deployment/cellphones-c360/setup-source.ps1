@@ -8,13 +8,15 @@ param(
     [string]$Container = "crm-frappe-1",
     [ValidatePattern("^[a-z0-9][a-z0-9_-]*$")]
     [string]$ProjectName = "cellphones-c360-source",
-    [switch]$ApplyDepartmentRoles
+    [switch]$ApplyDepartmentRoles,
+    [Security.SecureString]$AdministratorPassword
 )
 
 $ErrorActionPreference = "Stop"
 $bench = "/home/frappe/frappe-bench"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 $patch = Join-Path $repo "frappe-crm-native/patches/cellphones-c360.patch"
+$valuePatch = Join-Path $repo "frappe-crm-native/patches/customer-cost-clv.patch"
 $release = Join-Path $PSScriptRoot "release.sh"
 $releaseText = (Get-Content -LiteralPath $release -Raw -Encoding UTF8) -replace "\r", ""
 $encodedRelease = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($releaseText))
@@ -38,6 +40,7 @@ $helper = $null
 $project = @("compose", "--project-name", $ProjectName)
 $setupId = [Guid]::NewGuid().ToString("N")
 $releasePatch = "/tmp/c360-release-$setupId.patch"
+$releaseValuePatch = "/tmp/c360-value-$setupId.patch"
 Push-Location $PSScriptRoot
 try {
     if ($Mode -eq "New") {
@@ -50,7 +53,7 @@ try {
             (Invoke-Docker volume ls -q --filter "label=com.docker.compose.project=$ProjectName")) {
             throw "The chosen Compose project already has containers or volumes. Use Update."
         }
-        $admin = Read-Host "New site Administrator password" -AsSecureString
+        $admin = if ($AdministratorPassword) { $AdministratorPassword } else { Read-Host "New site Administrator password" -AsSecureString }
         $env:C360_ADMIN_PASSWORD = [System.Management.Automation.PSCredential]::new("Administrator", $admin).GetNetworkCredential().Password
         $env:C360_DB_ROOT_PASSWORD = $rootPassword
         Invoke-Docker @project build frappe
@@ -72,8 +75,9 @@ try {
     }
 
     Invoke-Docker cp $patch "${Container}:$releasePatch"
+    Invoke-Docker cp $valuePatch "${Container}:$releaseValuePatch"
     $releaseMode = $Mode.ToLowerInvariant()
-    Invoke-Docker exec -u frappe -w $bench -e C360_DB_ROOT_PASSWORD -e C360_ADMIN_PASSWORD $Container bash -c "$command $releaseMode $Site $releasePatch"
+    Invoke-Docker exec -u frappe -w $bench -e C360_DB_ROOT_PASSWORD -e C360_ADMIN_PASSWORD $Container bash -c "$command $releaseMode $Site $releasePatch $releaseValuePatch"
     if ($Mode -eq "New") {
         Invoke-Docker @project up -d frappe
     }

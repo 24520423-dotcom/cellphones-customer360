@@ -300,8 +300,10 @@ class TestCustomerCostReview(FrappeTestCase):
                                 "for_value": customer}).insert()
             users.append(email)
         self.addCleanup(frappe.set_user, "Administrator")
+        service_activity = make_activity("REVIEW Service Activity", 3000000, 100,
+                                         cost_category="COST-03 Support")
         frappe.set_user(users[0])
-        created = api.create_customer_cost(customer, self.consult.name, 2, "2031-03-01")
+        created = api.create_customer_cost(customer, service_activity.name, 2, "2031-03-01")
         self.assertEqual(created["total_cost"], 60000)
         self.assertEqual(api.get_customer_costs(customer, "2031-01-01", "2031-06-30")["total"], 1)
         frappe.set_user(users[1])

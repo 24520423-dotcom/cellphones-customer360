@@ -1,5 +1,7 @@
 # A4.5 giải thích cho người không chuyên lập trình
 
+> Cập nhật sau nghiệm thu: bộ dữ liệu có 20 khách; toàn app 76 test đạt, trong đó A4.5 có 19 test ban đầu và 14 test sửa lỗi. API ABC tôn trọng User Permission, CAC không lấy ngày tương lai, category lịch sử bị khóa, chứng từ phải cùng khách, ghi vượt driver bị chặn và Desk dùng VND. Các mô tả 19 test bên dưới là bộ cơ sở; xem `NGHIEM_THU_A45.md` cho kết quả cuối.
+
 Số liệu trong tài liệu này là **giả lập phục vụ đồ án**.
 
 ## 1. A4.5 giải quyết vấn đề gì

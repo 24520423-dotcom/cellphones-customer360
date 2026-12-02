@@ -33,7 +33,7 @@ DIRECT = {
 }
 
 # key: (customer_name, phone, channel, [(days_ago, amount, status, product)], cac, [(activity, qty, period or amount)])
-# period "p1" = previous two months, "p2" = current month. Voucher uses an actual amount.
+# period "p1" = the calendar month two months ago, "p2" = current month.
 CUSTOMERS = {
     "mai": ("Nguyễn Thị Mai", "0900000101", "Store",
             [(200, 8000000, "Completed", "iPhone 15 128GB"), (60, 8000000, "Completed", "AirPods Pro + ốp lưng")],
@@ -65,6 +65,26 @@ CUSTOMERS = {
     "linh": ("Ngô Khánh Linh", "0900000110", "Website", [], 300000, [("consult", 2, "p1")]),
     "vinh": ("Đỗ Thế Vinh", "0900000111", "Zalo", [(60, 12000000, "Cancelled", "iPad Air")], 150000,
              [("consult", 3, "p1")]),
+    "phuc": ("Nguyễn Minh Phúc", "0900000112", "Store",
+             [(80, 22000000, "Completed", "iPhone 16")], 300000, [("consult", 2, "p1")]),
+    "vy": ("Trần Tường Vy", "0900000113", "Website",
+           [(45, 12000000, "Completed", "Samsung Galaxy S24")], 250000,
+           [("consult", 2, "p1"), ("call", 1, "p1")]),
+    "khoa": ("Lê Anh Khoa", "0900000114", "App",
+             [(30, 5000000, "Completed", "Màn hình máy tính")], 200000,
+             [("consult", 2, "p1"), ("ticket", 1, "p1")]),
+    "yen": ("Phạm Hải Yến", "0900000115", "Facebook",
+            [(20, 1000000, "Completed", "Tai nghe có dây")], 250000,
+            [("ticket", 3, "p1"), ("call", 2, "p1")]),
+    "son": ("Vũ Hoàng Sơn", "0900000116", "Zalo", [], 150000, [("consult", 1, "p1")]),
+    "thao": ("Đặng Ngọc Thảo", "0900000117", "Hotline",
+             [(60, 18000000, "Cancelled", "Laptop HP")], 200000, [("consult", 1, "p1")]),
+    "duy": ("Bùi Quốc Duy", "0900000118", "Store",
+            [(100, 12000000, "Completed", "iPad"), (25, 9000000, "Completed", "Apple Watch")],
+            350000, [("consult", 2, "p1"), ("email", 8, "p1")]),
+    "an": ("Hoàng Bình An", "0900000119", "App",
+           [(40, 9000000, "Completed", "OPPO Reno")], 200000,
+           [("consult", 2, "p1"), ("call", 2, "p1"), ("voucher", 50000, None)]),
 }
 # Existing shared-demo customer: only cost rows are added, the customer and its orders are untouched.
 EXISTING = {"CUST-00001": (None, [("consult", 4, "p1"), ("ticket", 1, "p1"), ("call", 2, "p1"),
@@ -74,7 +94,7 @@ EXISTING = {"CUST-00001": (None, [("consult", 4, "p1"), ("ticket", 1, "p1"), ("c
 def _periods(today):
     first = get_first_day(today)
     return {
-        "p1": (get_first_day(add_months(first, -2)), add_days(first, -1)),
+        "p1": (add_months(first, -2), get_last_day(add_months(first, -2))),
         "p2": (first, get_last_day(today)),
         "direct": (add_months(first, -13), get_last_day(today)),
     }
@@ -151,8 +171,7 @@ def _cost(customer, activity, quantity, posting_date, amount=None, tag=""):
     note = f"{TAG}:{tag}"
     existing = frappe.db.get_value(COST, {"customer": customer, "activity": activity, "notes": note})
     if existing:
-        # Demo rows may be re-dated on a re-run so they stay inside the observation window.
-        frappe.db.set_value(COST, existing, "posting_date", posting_date, update_modified=False)
+        # Replay never rewrites a historical posting date or amount.
         return
     values = {"doctype": COST, "customer": customer, "activity": activity, "quantity": quantity,
               "posting_date": posting_date, "notes": note, "is_simulated": 1}
@@ -174,20 +193,35 @@ def _costs(customer, key, plan, cac, activities, periods, today):
             _cost(customer, activities[(activity, period)], quantity, min(add_days(start, 5), today), None, f"{key}-{n}")
 
 
-def seed():
+def seed(commit=True):
     frappe.set_user("Administrator")
     today = getdate(nowdate())
     periods = _periods(today)
     _ensure_settings()
     activities = seed_activities(today)
+    shared = [name for name in EXISTING if frappe.db.get_value(
+        "C360 Customer", name, "customer_name") == "Khách Demo Trực Tuyến A"]
+    customers = []
     for key, (name, phone, channel, orders, cac, plan) in CUSTOMERS.items():
         customer = _customer(key, name, phone, channel)
+        customers.append(customer)
         for index, (days_ago, amount, status, product) in enumerate(orders, 1):
             _order(customer, key, index, days_ago, amount, status, product, today)
         _costs(customer, key, plan, cac, activities, periods, today)
-    for customer, (_unused, plan, cac) in EXISTING.items():
-        if frappe.db.exists("C360 Customer", customer):
-            _costs(customer, customer.lower(), plan, cac, activities, periods, today)
-    frappe.db.commit()
-    return {"customers": len(CUSTOMERS) + len(EXISTING), "costs": frappe.db.count(COST),
+    for customer in shared:
+        _unused, plan, cac = EXISTING[customer]
+        _costs(customer, customer.lower(), plan, cac, activities, periods, today)
+        customers.append(customer)
+    if not shared:
+        # A clean site has no shared group demo. Create the twentieth synthetic
+        # profile instead of accidentally charging the newly assigned CUST-00001.
+        customer = _customer("omnichannel", "Khách Demo Đa Kênh A4.5", "0900000120", "Website")
+        for index, amount in enumerate((8000000, 15000000), 1):
+            _order(customer, "omnichannel", index, 30 * index, amount, "Completed", "Demo đa kênh", today)
+        _unused, plan, cac = EXISTING["CUST-00001"]
+        _costs(customer, "omnichannel", plan, cac, activities, periods, today)
+        customers.append(customer)
+    if commit:
+        frappe.db.commit()
+    return {"customers": len(customers), "costs": frappe.db.count(COST),
             "activities": frappe.db.count(ACTIVITY)}

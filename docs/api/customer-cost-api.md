@@ -9,9 +9,12 @@
 
 | Vai trò | Quyền |
 |---|---|
-| System Manager, Administrator, Sales Manager | Xem toàn bộ chi phí, ABC, CLV; tạo/sửa chi phí và hoạt động |
+| System Manager, Administrator | Cấu hình và xem chi phí, ABC, CLV theo quyền Frappe |
+| Sales Manager | Tạo/sửa chi phí và hoạt động, xem ABC/CLV trong phạm vi khách được cấp User Permission; chỉ đọc CLV Settings |
 | C360 Customer Service / Operations / Marketing | Tạo chi phí và chỉ xem **chi phí do chính mình ghi**; đọc danh mục hoạt động; không gọi được `calculate_clv`, `get_abc_summary`, `get_customer_value_summary`, `get_customer_value_report` |
 | Người khác | Không truy cập |
+
+Sales Manager vẫn bị giới hạn bởi User Permission; API ABC không truyền customer cũng chỉ tổng hợp các khách được phép đọc. CSKH ghi COST-03/04; Vận hành ghi COST-02/04; Marketing ghi COST-01/05/06, trên khách có consent. Quyền đọc danh mục không đồng nghĩa quyền ghi mọi hoạt động.
 
 Lỗi trả về theo cơ chế `sanitize_api_error` của nhóm (403 PermissionError, 404 DoesNotExistError, 417 ValidationError).
 
@@ -72,3 +75,7 @@ Chi phí `Direct` (CAC, voucher) nhập `quantity = 1` và `unit_cost` là số 
 - Số lượng > 0. Chi phí `Direct` phải có số tiền > 0 và số lượng = 1.
 - Một chứng từ nguồn (`reference_doctype` + `reference_name`) chỉ được tính một lần cho mỗi hoạt động.
 - Hoạt động đã có chi phí khách hàng không được đổi Cost Pool, driver, kỳ hay loại; tạo kỳ mới để đổi định mức.
+- Category, tên và đơn vị driver của hoạt động đã dùng cũng bị khóa; lưu lại dòng cũ không đổi category lịch sử.
+- Tổng số lượng phân bổ không vượt driver tổng của kỳ; ghi cùng activity được khóa giao dịch trước kiểm tra để tránh ghi đồng thời vượt pool/trùng nguồn.
+- Chứng từ phải đọc được và thuộc đúng khách nếu có quan hệ customer. CAC chỉ tính đến `as_of`, kể cả CAC trước cửa sổ quan sát; bỏ CAC tương lai.
+- Ba DocType chi phí dùng `currency = VND`; history phân trang ngay trong SQL, vẫn trả tổng đầy đủ của tập được phép đọc.

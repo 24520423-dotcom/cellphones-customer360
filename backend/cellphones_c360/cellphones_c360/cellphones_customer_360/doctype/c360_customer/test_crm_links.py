@@ -39,6 +39,8 @@ class TestCustomerCRMLinks(FrappeTestCase):
         self.assertEqual({deal.name for deal in profile["deals"]}, {converted, standalone})
 
     def test_native_linked_lead_normalizes_repeated_salutation(self):
+        if not frappe.db.exists("Salutation", "Miss"):
+            frappe.get_doc({"doctype": "Salutation", "salutation": "Miss"}).insert()
         name = crm_links.create_linked_lead(self.customer.name, {
             "salutation": "Miss", "first_name": "miss  Miss Sample",
             "last_name": "Miss", "status": self.lead_status,

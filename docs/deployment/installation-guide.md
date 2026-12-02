@@ -14,10 +14,10 @@ Mở [CRM hiện có](http://crm.localhost:8000/crm). Phần cập nhật dùng 
 
 ## Máy cài mới được chọn cho đồ án
 
-1. Clone repo, checkout `feature/frappe-crm-native`, rồi vào `deployment/cellphones-c360`.
+1. Clone repo, checkout `feature/customer-cost-clv` để có A4.5, rồi vào `deployment/cellphones-c360`.
 2. Sao chép `.env.example` thành `.env`, đặt mật khẩu MariaDB riêng và kiểm tra cổng web/socket. `C360_WEB_PORT` mặc định là 8001.
 3. Chạy `.\setup.ps1 -Mode New -ProjectName cellphones-c360-source`. Script yêu cầu mật khẩu Administrator khi khởi tạo site và chỉ tiếp tục với project Compose mới.
 4. Mở `http://crm.localhost:8001/crm`, đăng nhập và kiểm tra giao diện, nhận diện CellphoneS và các API.
 5. Chạy `.\import-demo.ps1 -Container cellphones-c360-source-frappe-1` từ thư mục triển khai để kiểm tra trial. Dùng `-Apply` trên site demo khi cần lưu bộ mẫu.
 
-Môi trường mới chưa được khởi tạo trong đợt này theo phạm vi máy được phép sử dụng. Các công cụ kiểm tra package và site hiện có được ghi trong [Test Report](../testing/test-report.md).
+Ngày 02/12/2026 đã kiểm chứng New từ volume trống trên project Docker riêng, seed 20 khách, build/HTTP, 76/76 test, Verify và Update lặp lại. Hai patch được script áp tự động. Xem `NGHIEM_THU_A45.md` ở gốc repo và `evidence/a45/08-clean-deployment.txt`; không cần chạy Snapshot cũ để cài A4.5.

@@ -10,9 +10,9 @@ Nạp bằng (idempotent, chạy lại không tạo trùng):
 docker exec -u frappe -w /home/frappe/frappe-bench <container> bench --site crm.localhost execute cellphones_c360.cost_demo.seed
 ```
 
-- 11 khách hàng mới dùng email `@a45.example.test` và 1 khách của bộ demo chung (`CUST-00001`, chỉ **thêm** dòng chi phí, không sửa khách hay đơn).
+- 20 khách có dữ liệu chi phí: 19 khách A4.5 và 1 khách của bộ demo chung (`CUST-00001`, chỉ thêm chi phí). Trên site mới không có khách chung, seed tạo hồ sơ đa kênh A4.5 riêng, không giả định ID của Mai. Tổng 75 dòng chi phí.
 - Đơn hàng dùng mã sản phẩm tiền tố `A45-`, đi qua đúng luồng Draft → Confirmed → Processing → Paid → Completed.
-- 10 hoạt động chi phí: 4 hoạt động ABC × 2 kỳ (2 tháng trước và tháng hiện tại; đơn giá Support Ticket đổi từ 50.000 lên 55.000 ở kỳ hiện tại) và 2 hoạt động Direct (CAC, voucher).
+- 10 hoạt động chi phí: 4 hoạt động ABC × 2 kỳ tháng (tháng cách hiện tại 2 tháng và tháng hiện tại; đơn giá Support Ticket đổi từ 50.000 lên 55.000) và 2 hoạt động Direct. Khi chạy ngày 02/12/2026, kỳ cũ là 01–31/10, kỳ mới là 01–31/12. Migration chỉ chuẩn hóa kỳ demo cũ đủ điều kiện, không đổi ngày ghi hay số tiền.
 - Tham số CLV: M = 10%, T = 3 năm, kỳ quan sát 12 tháng, ngưỡng 5 triệu / 2 triệu.
 
 ### Kết quả hệ thống (tính ngày 02/12/2026)
@@ -31,6 +31,16 @@ docker exec -u frappe -w /home/frappe/frappe-bench <container> bench --site crm.
 | CUST-00017 Hoàng Đức Anh | 1 | 1.500.000 | 1 | 265.000 | 250.000 | −595.000 | Negative |
 | CUST-00018 Ngô Khánh Linh | 0 | 0 | – | 60.000 | 300.000 | – | Insufficient Data |
 | CUST-00019 Đỗ Thế Vinh (chỉ có đơn Cancelled) | 0 | 0 | – | 90.000 | 150.000 | – | Insufficient Data |
+| CUST-00020 Nguyễn Minh Phúc | 1 | 22.000.000 | 1 | 60.000 | 300.000 | 6.120.000 | High |
+| CUST-00021 Trần Tường Vy | 1 | 12.000.000 | 1 | 75.000 | 250.000 | 3.125.000 | Medium |
+| CUST-00022 Lê Anh Khoa | 1 | 5.000.000 | 1 | 110.000 | 200.000 | 970.000 | Low |
+| CUST-00023 Phạm Hải Yến | 1 | 1.000.000 | 1 | 180.000 | 250.000 | −490.000 | Negative |
+| CUST-00024 Vũ Hoàng Sơn | 0 | 0 | – | 30.000 | 150.000 | – | Insufficient Data |
+| CUST-00025 Đặng Ngọc Thảo (Cancelled) | 0 | 0 | – | 30.000 | 200.000 | – | Insufficient Data |
+| CUST-00026 Bùi Quốc Duy | 2 | 21.000.000 | 2 | 64.000 | 350.000 | 5.758.000 | High |
+| CUST-00027 Hoàng Bình An | 1 | 9.000.000 | 1 | 140.000 | 200.000 | 2.080.000 | Medium |
+
+Mã trên là của site demo hiện tại. Site mới cấp ID khác; tìm theo tên/email thay vì dùng cứng mã. Seed cùng bộ dữ liệu không tạo trùng, không đổi ngày chi phí lịch sử khi replay. Không dùng seed để làm mới các giao dịch đã ra ngoài cửa sổ thời gian.
 
 ### Đối chiếu tính thủ công
 
@@ -76,7 +86,9 @@ ABC 255.000, CLV 3.300.000, Medium Value. Ghi thêm 1 lượt tư vấn (30.000)
 Các trường hợp review độc lập (lớp `TestCustomerCostReview`): đơn chưa thanh toán và đơn hoàn tiền không được tính; cửa sổ quan sát 6 tháng quy về năm đúng (F và Cs nhân đôi); CAC không lọt vào chi phí phục vụ và đơn ngoài cửa sổ bị bỏ qua; **chi phí đi theo khách khi gộp Golden Record** (`costs_moved`); nhân viên phòng ban chỉ thấy chi phí do mình ghi.
 
 Hồi quy: các test hiện có của nhóm `test_merge`, `test_permissions`, `test_c360_customer`, `test_customer_order`, `test_customer_support_ticket` vẫn đạt.
-Chạy toàn bộ `--app cellphones_c360` trên site mới báo lỗi do thiếu user `crm.user1@example.com` khi tạo test record của CRM Lead; lỗi này thuộc môi trường, không liên quan A4.5.
+Sau sửa nghiệm thu, chạy toàn app với `--skip-test-records --skip-before-tests`: **76/76 đạt** (57,026 giây trên lượt có cài mới Docker chạy song song). Test salutation tự tạo fixture Miss trong transaction; không cần sửa dữ liệu master của site. Hai cờ trên chỉ bỏ fixture/hook toàn cục, không bỏ test trong app.
+
+14 test mới ở `test_acceptance_fixes.py` bao phủ các lỗi trong báo cáo nghiệm thu. Có thể chạy bằng `--module cellphones_c360.cellphones_customer_360.doctype.c360_customer_cost.test_acceptance_fixes`. Kết quả và giới hạn triển khai mới được ghi trong `NGHIEM_THU_A45.md`.
 
 Chưa kiểm thử: tự động ghi nhận chi phí từ Support Ticket (phần nâng cao, chưa làm), trình duyệt di động, tải lớn.
 

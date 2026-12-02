@@ -1,5 +1,7 @@
 # A4.5 – Final Review & Acceptance (review độc lập)
 
+> **Bản review lịch sử, trước đợt sửa của Codex.** Các nhãn PASS, số khách, tình trạng triển khai và kết luận bên dưới không phải trạng thái cuối. Xem `NGHIEM_THU_A45.md` ở gốc repo và tài liệu test hiện tại: đã bổ sung 14 test, toàn app 76/76 đạt, seed có 20 khách. Giữ phần dưới để truy vết nhận định ban đầu.
+
 > Ngày review: 02/12/2026. Phạm vi: nhánh `feature/customer-cost-clv` so với `feature/frappe-crm-native`. Site kiểm thử: `crm.localhost:8001` (site riêng, dữ liệu giả lập).
 > Người review không mặc định kết quả trước đó là đúng: đã chạy lại test, đọc lại diff và viết thêm test cho các trường hợp bị bỏ sót.
 

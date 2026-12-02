@@ -5,11 +5,12 @@ param(
     [string]$Site = "crm.localhost",
     [string]$Container = "crm-frappe-1",
     [string]$ProjectName = "cellphones-c360-source",
-    [switch]$ApplyDepartmentRoles
+    [switch]$ApplyDepartmentRoles,
+    [Security.SecureString]$AdministratorPassword
 )
 
 if ($Mode -ne "Snapshot") {
-    & (Join-Path $PSScriptRoot "setup-source.ps1") -Mode $Mode -Site $Site -Container $Container -ProjectName $ProjectName -ApplyDepartmentRoles:$ApplyDepartmentRoles
+    & (Join-Path $PSScriptRoot "setup-source.ps1") -Mode $Mode -Site $Site -Container $Container -ProjectName $ProjectName -ApplyDepartmentRoles:$ApplyDepartmentRoles -AdministratorPassword $AdministratorPassword
     return
 }
 

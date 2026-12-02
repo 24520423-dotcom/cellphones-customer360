@@ -10,11 +10,13 @@ from cellphones_c360.cost_clv import ACTIVITY, ALLOCATED, COST, DIRECT, activity
 
 # Fields that define the rate of a period. They are frozen once a customer cost uses the activity,
 # so historical totals keep matching the Cost Pool. Open a new period to change a rate.
-FROZEN_FIELDS = ("cost_pool", "total_driver_quantity", "effective_from", "effective_to", "cost_type")
+FROZEN_FIELDS = ("cost_pool", "total_driver_quantity", "effective_from", "effective_to", "cost_type",
+                 "cost_category", "activity_name", "driver_unit")
 
 
 class C360CostActivity(Document):
     def validate(self):
+        self.currency = "VND"
         self.activity_name = " ".join((self.activity_name or "").split())
         self.validate_period()
         self.calculate_unit_cost()
