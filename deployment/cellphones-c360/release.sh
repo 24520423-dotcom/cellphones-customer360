@@ -21,6 +21,9 @@ if [[ $mode == new ]]; then
     bench init --frappe-branch v15.126.1 --ignore-exist --skip-assets \
         --skip-redis-config-generation --python "$(command -v python)" "$bench_dir"
     cd "$bench_dir"
+    # bench init discovers the bind-mounted custom app in apps.txt. Install it
+    # before invoking Frappe commands that import every listed app's hooks.
+    env/bin/pip install -e apps/cellphones_c360
     bench set-config -g redis_cache redis://redis:6379
     bench set-config -g redis_queue redis://redis:6379
     bench set-config -g redis_socketio redis://redis:6379
@@ -84,7 +87,9 @@ git -C "$crm_repo" merge --ff-only "$(git -C "$scratch/worktree" rev-parse HEAD)
 
 for app in crm cellphones_c360; do
     env/bin/pip install -e "apps/$app"
-    grep -qx "$app" sites/apps.txt || printf '%s\n' "$app" >> sites/apps.txt
+    # bench init may write the last app without a trailing newline.
+    # Always separate the new name; otherwise cellphones_c360 + crm concatenate.
+    grep -qx "$app" sites/apps.txt || printf '\n%s\n' "$app" >> sites/apps.txt
 done
 if [[ $mode == new ]]; then
     if [[ -f apps/crm/package.json ]]; then

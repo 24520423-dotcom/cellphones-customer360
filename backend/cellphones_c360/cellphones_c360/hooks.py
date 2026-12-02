@@ -148,12 +148,14 @@ permission_query_conditions = {
     "C360 Customer": "cellphones_c360.permissions.customer_query",
     "Customer Order": "cellphones_c360.permissions.order_query",
     "Customer Support Ticket": "cellphones_c360.permissions.ticket_query",
+    "C360 Customer Cost": "cellphones_c360.cost_permissions.cost_query",
 }
 
 has_permission = {
     "C360 Customer": "cellphones_c360.permissions.document_permission",
     "Customer Order": "cellphones_c360.permissions.document_permission",
     "Customer Support Ticket": "cellphones_c360.permissions.document_permission",
+    "C360 Customer Cost": "cellphones_c360.cost_permissions.cost_document_permission",
 }
 
 # permission_query_conditions = {

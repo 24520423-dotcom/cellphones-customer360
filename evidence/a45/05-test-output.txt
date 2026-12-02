@@ -1,0 +1,26 @@
+﻿...................
+----------------------------------------------------------------------
+Ran 19 tests in 5.672s
+
+OK
+
+Test list:
+    def test_tc01_tc02_activity_rate(self):
+    def test_tc03_zero_driver_is_refused(self):
+    def test_tc04_total_cost(self):
+    def test_tc05_multiple_activities(self):
+    def test_tc06_rate_change_keeps_history(self):
+    def test_tc07_invalid_costs_are_refused(self):
+    def test_tc08_duplicate_source_document(self):
+    def test_tc09_clv_matches_manual_calculation(self):
+    def test_tc10_no_orders_is_insufficient(self):
+    def test_tc11_negative_clv(self):
+    def test_tc12_cancelled_orders_are_ignored(self):
+    def test_tc13_changed_inputs_update_result(self):
+    def test_tc14_user_without_permission(self):
+    def test_tc15_summary_for_customer_360(self):
+    def test_unpaid_and_refunded_orders_are_not_counted(self):
+    def test_observation_window_scales_to_one_year(self):
+    def test_cac_is_not_double_counted_and_orders_outside_window_ignored(self):
+    def test_costs_follow_customer_merge(self):
+    def test_department_user_only_sees_own_costs(self):

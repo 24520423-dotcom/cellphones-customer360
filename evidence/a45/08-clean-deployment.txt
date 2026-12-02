@@ -1,0 +1,34 @@
+Clean deployment verification — 2026-12-02
+Project: cellphones-c360-a45-verify2
+Site: a45-verify.localhost
+Host ports during verification: 18001 (HTTP), 19001 (Socket.IO)
+
+setup-source.ps1 -Mode New: exit 0, from empty Compose volumes.
+Frappe 15.126.1 pinned source + CRM 1.92.0 + editable cellphones_c360.
+Both cellphones-c360.patch and customer-cost-clv.patch applied automatically.
+Vite production build: 21.45 seconds; yarn build: 31.00 seconds, exit 0.
+
+HTTP ping: 200
+HTTP login: 200
+Login website.bundle CSS: 200
+Login login.bundle CSS: 200
+
+Seed on clean site: 20 customers, 75 cost rows, 10 activities.
+Mai is CUST-00001 on the clean site: ABC 255000, CLV 3300000.
+The twentieth fallback profile avoids charging Mai as the shared group customer.
+ABC periods: 2026-10-01..2026-10-31 and 2026-12-01..2026-12-31.
+
+Fresh-site test suite:
+Ran 76 tests in 17.172s
+OK
+
+Verify mode: exit 0; all three app versions reported correctly.
+Git working tree in freshly built CRM: clean.
+
+An earlier isolated attempt exposed a missing newline when appending crm to apps.txt.
+The release script now separates app names explicitly; the successful second project
+was initialized again from empty volumes after that correction.
+Credentials, site configurations and database backups are intentionally excluded.
+
+Update replay: exit 0, zero Applying: entries; CRM HEAD remained 8b8ae9658.
+Live browser after fixes: CCOST-00002 Total Cost = VND 90,000; Mai ABC = 255000, CLV = 3300000.

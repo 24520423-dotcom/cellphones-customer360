@@ -7,3 +7,4 @@
 cellphones_c360.patches.install_loyalty
 cellphones_c360.patches.install_consultation_workflow
 cellphones_c360.patches.install_website_chat
+cellphones_c360.cellphones_customer_360.patches.a45_integrity

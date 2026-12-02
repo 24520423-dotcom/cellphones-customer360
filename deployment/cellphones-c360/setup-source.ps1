@@ -8,7 +8,8 @@ param(
     [string]$Container = "crm-frappe-1",
     [ValidatePattern("^[a-z0-9][a-z0-9_-]*$")]
     [string]$ProjectName = "cellphones-c360-source",
-    [switch]$ApplyDepartmentRoles
+    [switch]$ApplyDepartmentRoles,
+    [Security.SecureString]$AdministratorPassword
 )
 
 $ErrorActionPreference = "Stop"
@@ -50,7 +51,7 @@ try {
             (Invoke-Docker volume ls -q --filter "label=com.docker.compose.project=$ProjectName")) {
             throw "The chosen Compose project already has containers or volumes. Use Update."
         }
-        $admin = Read-Host "New site Administrator password" -AsSecureString
+        $admin = if ($AdministratorPassword) { $AdministratorPassword } else { Read-Host "New site Administrator password" -AsSecureString }
         $env:C360_ADMIN_PASSWORD = [System.Management.Automation.PSCredential]::new("Administrator", $admin).GetNetworkCredential().Password
         $env:C360_DB_ROOT_PASSWORD = $rootPassword
         Invoke-Docker @project build frappe

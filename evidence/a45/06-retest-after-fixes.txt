@@ -1,0 +1,19 @@
+A4.5 retest after acceptance fixes — 2026-12-02
+Site: crm.localhost (existing Docker project)
+
+Command:
+bench --site crm.localhost run-tests --app cellphones_c360 --skip-test-records --skip-before-tests
+
+Ran 76 tests in 57.026s
+OK
+
+Breakdown: 19 original A4.5 tests + 14 acceptance regression tests + 43 existing app tests.
+The same original A4.5 module was also run separately before the final fractional-rate test:
+Ran 19 tests in 9.117s
+OK
+
+Python AST: 68 files PASS. JSON: 9 files PASS.
+PowerShell setup-source.ps1/setup.ps1 parser: 0 errors.
+release.sh bash -n: PASS.
+
+The skip flags skip global fixture generation and before-tests hooks; no test in the app is skipped.

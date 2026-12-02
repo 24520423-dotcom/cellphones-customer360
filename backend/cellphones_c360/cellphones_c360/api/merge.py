@@ -6,6 +6,7 @@ from frappe.utils import get_datetime, now_datetime
 from cellphones_c360.api.access import get_scoped_document
 from cellphones_c360.api.customers import DOCTYPE, EDIT_FIELDS
 from cellphones_c360.api.intake import DOCTYPE as SOURCE_RECORD
+from cellphones_c360.cost_clv import COST
 from cellphones_c360.permissions import MERGE_APPROVER
 from cellphones_c360.loyalty.records import guard_merge
 from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer import (
@@ -75,9 +76,9 @@ def preview(source, target):
     }
 
 
-def _dependencies(source):
+def _dependencies(source, doctypes=MERGE_DOCTYPES):
     dependencies = {}
-    for doctype in MERGE_DOCTYPES:
+    for doctype in doctypes:
         # Discover every dependent record, then enforce its actual permissions.
         names = [
             name for (name,) in frappe.db.get_values(
@@ -126,6 +127,7 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
     frappe.db.savepoint(savepoint)
     try:
         dependencies = _dependencies(original.name)
+        cost_docs = _dependencies(original.name, (COST,))[COST] if frappe.db.table_exists(COST) else []
         additional_links = set(customer_crm_links(original)) - set(customer_crm_links(golden))
         if additional_links and not golden.has_permlevel_access_to("crm_links", permission_type="write"):
             frappe.throw(_("You cannot update CRM associations."), frappe.PermissionError)
@@ -154,6 +156,12 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
             social_count = frappe.db.count(SOCIAL_CONVERSATION, social_filters)
             if social_count:
                 frappe.db.set_value(SOCIAL_CONVERSATION, social_filters, "customer", golden.name)
+        # Costs may reference a customer, order, ticket or conversation moved above.
+        for doc in cost_docs:
+            _move(doc, golden.name)
+    except frappe.QueryDeadlockError:
+        # InnoDB has already rolled back the transaction.
+        raise
     except Exception:
         frappe.db.rollback(save_point=savepoint)
         raise
@@ -164,6 +172,8 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
         "moved": {
             **{doctype: len(docs) for doctype, docs in dependencies.items()},
             **({SOCIAL_CONVERSATION: social_count} if social_count else {}),
+            **({COST: len(cost_docs)} if cost_docs else {}),
         },
         "crm_links_added": len(additional_links),
+        "costs_moved": len(cost_docs),
     }

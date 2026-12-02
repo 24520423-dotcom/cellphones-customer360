@@ -121,7 +121,7 @@ def update_loyalty_reward(reward: str, values: dict, modified: str):
 def get_loyalty_reward(reward: str):
     require("canManage")
     doc = get_scoped_document(REWARD, reward)
-    return {field: doc.get(field) for field in ("name", "modified", *REWARD_FIELDS)}
+    return {"modified": str(doc.modified), **{field: doc.get(field) for field in ("name", *REWARD_FIELDS)}}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -148,7 +148,7 @@ def get_loyalty_voucher_detail(voucher: str):
 def get_loyalty_settings():
     require("canManage")
     doc = frappe.get_single(SETTINGS)
-    return {field: doc.get(field) for field in (*DEFAULTS, "modified")}
+    return {"modified": str(doc.modified), **{field: doc.get(field) for field in DEFAULTS}}
 
 
 @frappe.whitelist(methods=["POST"])
