@@ -24,6 +24,15 @@
   "write": 0
  },
  {
+  "doctype": "Custom DocPerm",
+  "name": "c360-woo-customer-contact-on-create",
+  "parent": "C360 Customer",
+  "permlevel": 1,
+  "read": 0,
+  "role": "C360 WooCommerce Integration",
+  "write": 1
+ },
+ {
   "amend": 0,
   "cancel": 0,
   "create": 1,

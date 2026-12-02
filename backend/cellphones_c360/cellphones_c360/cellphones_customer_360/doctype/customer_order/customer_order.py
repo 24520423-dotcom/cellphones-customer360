@@ -33,6 +33,13 @@ FULFILLMENT = {
     "Delivery": {"Awaiting Fulfillment", "Preparing", "In Transit", "Delivered", "Failed"},
 }
 HANDOVER = {"Pickup": "Picked Up", "Delivery": "Delivered"}
+WOOCOMMERCE_SOURCE_FIELDS = (
+    "woocommerce_status",
+    "woocommerce_payment_status",
+    "woocommerce_payment_method",
+    "woocommerce_created_at",
+    "woocommerce_modified_at",
+)
 
 
 class CustomerOrder(Document):
@@ -49,6 +56,9 @@ class CustomerOrder(Document):
                 old_total = previous.get("woocommerce_grand_total") if previous else None
                 if self.woocommerce_reference != (old_reference or None) or (
                     flt(self.get("woocommerce_grand_total")) != flt(old_total)
+                ) or any(
+                    str(self.get(field) or "") != str((previous.get(field) if previous else None) or "")
+                    for field in WOOCOMMERCE_SOURCE_FIELDS
                 ):
                     frappe.throw(_("WooCommerce order fields are managed by the integration."))
         if self.has_value_changed("customer"):

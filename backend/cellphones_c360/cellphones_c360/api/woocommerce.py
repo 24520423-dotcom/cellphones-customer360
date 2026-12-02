@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import frappe
@@ -19,6 +19,11 @@ from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer
 ORDER = "Customer Order"
 MAX_BODY = 512_000
 MONEY = re.compile(r"[0-9]{1,12}(?:\.[0-9]{1,2})?")
+WOO_STATUS = re.compile(r"[a-z0-9][a-z0-9-]{0,69}")
+STATUS_SEQUENCE = {
+    "pending": 0, "on-hold": 1, "processing": 2, "completed": 3,
+    "cancelled": 4, "refunded": 5,
+}
 
 
 def invalid():
@@ -40,6 +45,42 @@ def money(value):
     if not isinstance(value, str) or not MONEY.fullmatch(value):
         invalid()
     return Decimal(value)
+
+
+def source_time(value):
+    if not value:
+        return None
+    try:
+        timestamp = datetime.fromisoformat(field_text(value))
+    except ValueError:
+        invalid()
+    if timestamp.tzinfo is not None:
+        timestamp = timestamp.astimezone(timezone.utc).replace(tzinfo=None)
+    return timestamp.isoformat(sep=" ", timespec="seconds")
+
+
+def source_fields(payload, created, method):
+    status = field_text(payload.get("status"))
+    if status and not WOO_STATUS.fullmatch(status):
+        invalid()
+    confirmed = payload.get("c360_payment_confirmed", False)
+    if type(confirmed) is not bool:
+        invalid()
+    if status == "refunded":
+        payment = "Refunded"
+    elif confirmed:
+        payment = "Paid"
+    else:
+        payment = "Unpaid"
+    return {
+        "woocommerce_status": status or None,
+        "woocommerce_payment_status": payment,
+        "woocommerce_payment_method": method or None,
+        "woocommerce_created_at": source_time(payload.get("date_created_gmt")) or (
+            source_time(created.isoformat()) if created.tzinfo is not None else None
+        ),
+        "woocommerce_modified_at": source_time(payload.get("date_modified_gmt")),
+    }
 
 
 def map_order(payload):
@@ -97,6 +138,7 @@ def map_order(payload):
     if methods:
         pickup = all(method in {"local_pickup", "pickup_location"} for method in methods)
         fulfillment = "Pickup" if pickup else "Delivery"
+    method = field_text(payload.get("payment_method"))
     order = {
         "doctype": ORDER,
         "woocommerce_reference": reference,
@@ -104,10 +146,11 @@ def map_order(payload):
         "order_date": created.date().isoformat(),
         "sales_channel": "Website",
         "order_status": "Draft",
-        "payment_method": "COD" if field_text(payload.get("payment_method")) == "cod" else None,
+        "payment_method": "COD" if method == "cod" else None,
         "payment_status": "Unpaid",
         "fulfillment_method": fulfillment,
         "items": items,
+        **source_fields(payload, created, method),
     }
     return intake, order
 
@@ -141,9 +184,11 @@ def order_created():
     topic = request.headers.get("X-WC-Webhook-Topic")
     if topic == "c360.ping" and payload == {"ping": True}:
         return {"status": "ok"}
-    if topic != "order.created":
+    if topic not in ("order.created", "order.updated"):
         invalid()
     intake, order = map_order(payload)
+    if topic == "order.updated" and not (order["woocommerce_modified_at"] and order["woocommerce_status"]):
+        invalid()
 
     user = frappe.conf.get("c360_woocommerce_integration_user")
     if user in (None, "", "Guest", "Administrator") or not frappe.db.get_value("User", user, "enabled"):
@@ -164,8 +209,9 @@ def save_order(intake, order):
         ORDER, {"woocommerce_reference": order["woocommerce_reference"]}, "name", for_update=True,
     )
     if existing:
-        frappe.get_doc(ORDER, existing).check_permission("read")
-        return {"status": "replay", "order": existing}
+        doc = frappe.get_doc(ORDER, existing, for_update=True)
+        doc.check_permission("read")
+        return replay_or_update(doc, order)
 
     result = process_records([intake])["items"][0]
     if result["status"] == "Needs Review":
@@ -177,3 +223,40 @@ def save_order(intake, order):
     doc.flags.woocommerce_import = True
     doc.insert()
     return {"status": "created", "order": doc.name}
+
+
+def replay_or_update(doc, order):
+    received = order["woocommerce_modified_at"]
+    if not received:
+        return {"status": "replay", "order": doc.name}
+
+    current = source_time(str(doc.woocommerce_modified_at)) if doc.woocommerce_modified_at else None
+    if current and received < current:
+        return {"status": "stale", "order": doc.name}
+
+    updates = {
+        "woocommerce_status": order["woocommerce_status"] or doc.woocommerce_status,
+        "woocommerce_payment_status": order["woocommerce_payment_status"],
+        "woocommerce_payment_method": order["woocommerce_payment_method"] or doc.woocommerce_payment_method,
+        "woocommerce_created_at": doc.woocommerce_created_at or order["woocommerce_created_at"],
+        "woocommerce_modified_at": received,
+    }
+    if doc.woocommerce_payment_status == "Refunded" or (
+        doc.woocommerce_payment_status == "Paid" and updates["woocommerce_payment_status"] == "Unpaid"
+    ):
+        updates["woocommerce_payment_status"] = doc.woocommerce_payment_status
+    if current == received and updates["woocommerce_status"] != doc.woocommerce_status:
+        old_rank = STATUS_SEQUENCE.get(doc.woocommerce_status, -1)
+        new_rank = STATUS_SEQUENCE.get(updates["woocommerce_status"], -1)
+        if new_rank <= old_rank:
+            return {"status": "stale", "order": doc.name}
+
+    if current == received and all(
+        updates[key] == doc.get(key)
+        for key in ("woocommerce_status", "woocommerce_payment_status", "woocommerce_payment_method")
+    ):
+        return {"status": "replay", "order": doc.name}
+
+    # A signed delivery can only update the source fields of the readable WooCommerce order.
+    frappe.db.set_value(ORDER, doc.name, updates)
+    return {"status": "updated", "order": doc.name}

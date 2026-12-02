@@ -27,7 +27,12 @@
   "order_summary",
   "total_amount",
   "woocommerce_reference",
-  "woocommerce_grand_total"
+  "woocommerce_grand_total",
+  "woocommerce_status",
+  "woocommerce_payment_status",
+  "woocommerce_payment_method",
+  "woocommerce_created_at",
+  "woocommerce_modified_at"
  ],
  "fields": [
   {
@@ -168,6 +173,41 @@
    "fieldname": "woocommerce_grand_total",
    "fieldtype": "Currency",
    "label": "WooCommerce Grand Total",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.woocommerce_reference",
+   "fieldname": "woocommerce_status",
+   "fieldtype": "Data",
+   "label": "WooCommerce Order Status",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.woocommerce_reference",
+   "fieldname": "woocommerce_payment_status",
+   "fieldtype": "Data",
+   "label": "WooCommerce Payment Status",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.woocommerce_reference",
+   "fieldname": "woocommerce_payment_method",
+   "fieldtype": "Data",
+   "label": "WooCommerce Payment Method",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.woocommerce_reference",
+   "fieldname": "woocommerce_created_at",
+   "fieldtype": "Datetime",
+   "label": "WooCommerce Created At (UTC)",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.woocommerce_reference",
+   "fieldname": "woocommerce_modified_at",
+   "fieldtype": "Datetime",
+   "label": "WooCommerce Modified At (UTC)",
    "read_only": 1
   },
   {

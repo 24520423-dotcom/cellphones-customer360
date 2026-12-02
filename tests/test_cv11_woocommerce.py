@@ -48,7 +48,8 @@ class WooCommerceTest(TestCase):
     def setUp(self):
         self.payload = {
             "id": 314, "date_created": "2026-11-28T16:30:00", "currency": "VND",
-            "payment_method": "cod", "date_paid": "2026-11-28T16:30:01", "status": "completed",
+            "payment_method": "cod", "date_paid": "2026-11-28T16:30:01", "status": "processing",
+            "date_created_gmt": "2026-11-28T09:30:00", "date_modified_gmt": "2026-11-28T09:30:01",
             "total": "150000", "billing": {
                 "first_name": "Nguyen", "last_name": "An", "email": "AN@example.test", "phone": "0901234567",
             },
@@ -67,7 +68,12 @@ class WooCommerceTest(TestCase):
         frappe.get_doc = Mock()
         frappe.get_doc.return_value = SimpleNamespace(
             name="ORD-00001", flags=SimpleNamespace(), insert=Mock(), check_permission=Mock(),
+            woocommerce_status="processing", woocommerce_payment_status="Unpaid",
+            woocommerce_payment_method="cod", woocommerce_created_at="2026-11-28 09:30:00",
+            woocommerce_modified_at="2026-11-28 09:30:01",
         )
+        doc = frappe.get_doc.return_value
+        doc.get = lambda field: getattr(doc, field)
         intake.process_records.reset_mock()
         intake.process_records.return_value = {"items": [{"status": "Created", "customer": "CUST-1"}]}
         customer.lock_customer_identity_writes.reset_mock()
@@ -96,6 +102,9 @@ class WooCommerceTest(TestCase):
         self.assertEqual(order["order_status"], "Draft")
         self.assertEqual(order["payment_method"], "COD")
         self.assertEqual(order["payment_status"], "Unpaid")
+        self.assertEqual(order["woocommerce_status"], "processing")
+        self.assertEqual(order["woocommerce_payment_status"], "Unpaid")
+        self.assertEqual(order["woocommerce_created_at"], "2026-11-28 09:30:00")
         self.assertNotIn("paid_at", order)
         self.assertEqual(order["fulfillment_method"], "Delivery")
         self.assertEqual(order["items"], [
@@ -113,6 +122,37 @@ class WooCommerceTest(TestCase):
         self.assertEqual(woo.order_created(), {"status": "replay", "order": "ORD-00001"})
         intake.process_records.assert_not_called()
         frappe.get_doc.return_value.insert.assert_not_called()
+        frappe.db.set_value.assert_not_called()
+
+    def test_update_uses_explicit_payment_and_preserves_crm_workflow(self):
+        self.request({
+            **self.payload,
+            "status": "completed",
+            "date_modified_gmt": "2026-11-28T09:37:00",
+            "c360_payment_confirmed": True,
+        }, topic="order.updated")
+        frappe.db.get_value.side_effect = [1, "ORD-00001"]
+        self.assertEqual(woo.order_created(), {"status": "updated", "order": "ORD-00001"})
+        changed = frappe.db.set_value.call_args.args[2]
+        self.assertEqual(changed["woocommerce_status"], "completed")
+        self.assertEqual(changed["woocommerce_payment_status"], "Paid")
+        self.assertNotIn("order_status", changed)
+        self.assertNotIn("payment_status", changed)
+        intake.process_records.assert_not_called()
+        frappe.get_doc.return_value.insert.assert_not_called()
+
+    def test_out_of_order_events_do_not_revert_payment_or_status(self):
+        frappe.get_doc.return_value.woocommerce_status = "completed"
+        frappe.get_doc.return_value.woocommerce_payment_status = "Paid"
+        self.request(self.payload, topic="order.updated")
+        frappe.db.get_value.side_effect = [1, "ORD-00001"]
+        self.assertEqual(woo.order_created(), {"status": "stale", "order": "ORD-00001"})
+        frappe.db.set_value.assert_not_called()
+
+    def test_updated_order_without_create_event_can_be_imported(self):
+        self.request(self.payload, topic="order.updated")
+        frappe.db.get_value.side_effect = [1, None]
+        self.assertEqual(woo.order_created(), {"status": "created", "order": "ORD-00001"})
 
     def test_review_then_linked_replay(self):
         self.request(self.payload)
@@ -156,7 +196,7 @@ class WooCommerceTest(TestCase):
         self.request(invalid_quantity)
         with self.assertRaises(ValidationError):
             woo.order_created()
-        self.request(self.payload, topic="order.updated")
+        self.request(self.payload, topic="order.deleted")
         with self.assertRaises(ValidationError):
             woo.order_created()
         frappe.db.get_value.assert_not_called()
