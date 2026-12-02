@@ -1,0 +1,90 @@
+{
+  "doctype": "DocType",
+  "name": "Social Message",
+  "module": "CellphoneS Customer 360",
+  "editable_grid": 0,
+  "engine": "InnoDB",
+  "field_order": [
+    "conversation",
+    "external_message_id",
+    "external_key",
+    "direction",
+    "message_type",
+    "content",
+    "attachment_types",
+    "sent_at",
+    "sent_by",
+    "delivery_status"
+  ],
+  "fields": [
+    {
+      "fieldname": "conversation",
+      "label": "Conversation",
+      "fieldtype": "Link",
+      "options": "Social Conversation",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "external_message_id",
+      "label": "External Message ID",
+      "fieldtype": "Small Text"
+    },
+    {
+      "fieldname": "external_key",
+      "label": "External Message Key",
+      "fieldtype": "Data",
+      "unique": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "direction",
+      "label": "Direction",
+      "fieldtype": "Select",
+      "options": "Inbound\nOutbound",
+      "reqd": 1
+    },
+    {
+      "fieldname": "message_type",
+      "label": "Message Type",
+      "fieldtype": "Select",
+      "options": "Text\nAttachment\nUnsupported",
+      "reqd": 1
+    },
+    {
+      "fieldname": "content",
+      "label": "Content",
+      "fieldtype": "Small Text"
+    },
+    {
+      "fieldname": "attachment_types",
+      "label": "Attachment Types",
+      "fieldtype": "Small Text"
+    },
+    {
+      "fieldname": "sent_at",
+      "label": "Sent At",
+      "fieldtype": "Datetime",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "sent_by",
+      "label": "Sent By",
+      "fieldtype": "Link",
+      "options": "User"
+    },
+    {
+      "fieldname": "delivery_status",
+      "label": "Delivery Status",
+      "fieldtype": "Select",
+      "options": "Received\nSending\nSent\nFailed\nUnknown",
+      "reqd": 1
+    }
+  ],
+  "modified": "2026-12-01 12:00:00.000000",
+  "owner": "Administrator",
+  "permissions": [],
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}

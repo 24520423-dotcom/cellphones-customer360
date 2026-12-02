@@ -98,6 +98,10 @@ docker exec -u frappe -w /home/frappe/frappe-bench crm-frappe-1 bench --site crm
 
 Mở <http://crm.localhost:8000/crm> và <http://crm.localhost:8000/crm/customer360>. Đăng nhập bằng tài khoản được cấp quyền. Không chia sẻ mật khẩu trong Git.
 
+### Social Inbox
+
+Nhân viên có quyền mở Social Inbox từ sidebar CellphoneS để xử lý hội thoại Facebook Messenger. Tab Messenger trên hồ sơ Customer 360 mở lịch sử hội thoại đã xác minh và liên kết. [Triển khai, cấu hình Meta và kiểm thử Messenger](docs/integration/messenger.md)
+
 Dừng môi trường bằng `docker compose stop` tại thư mục Compose. Không xóa volume để dừng hệ thống.
 
 ## 6. Phát triển giao diện Frappe CRM
