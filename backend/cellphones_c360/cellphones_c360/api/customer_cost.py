@@ -128,6 +128,20 @@ def _abc_rows(rows):
     return activities, dict(by_category)
 
 
+def _group_by_name(activities):
+    """Same activity in several rate periods shows once (the rate may differ between periods)."""
+    grouped = {}
+    for row in activities:
+        key = row["activity_name"]
+        if key in grouped:
+            grouped[key]["quantity"] += row["quantity"]
+            grouped[key]["total_cost"] += row["total_cost"]
+            grouped[key]["entries"] += row["entries"]
+        else:
+            grouped[key] = dict(row)
+    return sorted(grouped.values(), key=lambda row: -row["total_cost"])
+
+
 @frappe.whitelist(methods=["GET"])
 def get_abc_summary(from_date=None, to_date=None, customer=None):
     """Cost totals by activity, category and customer, plus a reconciliation with each Cost Pool."""
@@ -178,6 +192,7 @@ def get_customer_value_summary(customer, from_date=None, to_date=None, recent=10
     start, end = _range(from_date or clv["period_start"], to_date or clv["period_end"])
     rows = cost_rows(customer, start, end)
     activities, by_category = _abc_rows(rows)
+    activities = _group_by_name(activities)
     names = activity_names()
     recent_rows = [dict(row, activity_name=(names.get(row.activity) or {}).get("activity_name"))
                    for row in rows[:min(max(int(recent), 1), MAX_PAGE)]]
