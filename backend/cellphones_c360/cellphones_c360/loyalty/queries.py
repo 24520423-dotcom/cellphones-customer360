@@ -198,7 +198,8 @@ def analytics(start, end):
     period = frappe.db.sql(
         f"""SELECT COALESCE(SUM(CASE WHEN transaction_type = 'Earn' THEN points ELSE 0 END), 0) earned_points,
                    COALESCE(-SUM(CASE WHEN transaction_type = 'Redeem' THEN points ELSE 0 END), 0) redeemed_points,
-                   COALESCE(SUM(transaction_type = 'Redeem'), 0) redemption_count
+                   COALESCE(SUM(transaction_type = 'Redeem'), 0) redemption_count,
+                   COUNT(DISTINCT entry.customer) active_members
             FROM `tabLoyalty Transaction` entry WHERE {' AND '.join(where)}""",
         params, as_dict=True,
     )[0]

@@ -1,5 +1,7 @@
 # Task 12 · Customer Analytics
 
+Định nghĩa hiện hành của Dashboard và năm tab Analytics được trình bày trong [KPI Definition](reporting-kpi-definition.md). Các phần dưới đây ghi lại thiết kế ban đầu của Task 12.
+
 ## 1. Mục tiêu
 
 Theo dõi kết quả SP01–SP04 theo kỳ bằng dữ liệu MariaDB và quyền của tài khoản quản lý.

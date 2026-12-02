@@ -4,6 +4,8 @@ All CLV and ABC formulas live here so the DocTypes, the API and the tests use on
 Simulated course data: cost figures are not official CellphoneS data.
 """
 
+from collections import defaultdict
+
 import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, flt, getdate, nowdate
@@ -87,30 +89,25 @@ def observation_window(as_of=None, months=12):
 
 def valid_orders(customer, start, end):
     """Completed, paid orders in (start, end]. Cancelled, draft and refunded orders are excluded."""
+    return [row for row in _purchases([customer], end) if getdate(row.order_date) > start]
+
+
+def lifetime_revenue(customer, end):
+    return sum(flt(row.total_amount) for row in _purchases([customer], end))
+
+
+def _purchases(customers, end):
     from cellphones_c360.api.orders import is_confirmed_purchase
 
     rows = frappe.get_all(
         "Customer Order",
-        filters={"customer": customer, "order_status": "Completed", "payment_status": "Paid",
-                 "order_date": ["between", [add_days(start, 1), end]]},
-        fields=["name", "order_date", "total_amount", "order_status", "payment_status", "paid_at"],
+        filters={"customer": ("in", customers), "order_status": "Completed", "payment_status": "Paid",
+                 "order_date": ["<=", end]},
+        fields=["name", "customer", "order_date", "total_amount", "order_status", "payment_status", "paid_at"],
         order_by="order_date asc, name asc",
         limit_page_length=0,
     )
     return [row for row in rows if is_confirmed_purchase(row)]
-
-
-def lifetime_revenue(customer, end):
-    from cellphones_c360.api.orders import is_confirmed_purchase
-
-    rows = frappe.get_all(
-        "Customer Order",
-        filters={"customer": customer, "order_status": "Completed", "payment_status": "Paid",
-                 "order_date": ["<=", end]},
-        fields=["total_amount", "order_status", "payment_status", "paid_at"],
-        limit_page_length=0,
-    )
-    return sum(flt(row.total_amount) for row in rows if is_confirmed_purchase(row))
 
 
 def cost_rows(customer=None, start=None, end=None, permitted_customers=None):
@@ -140,20 +137,39 @@ def activity_names():
 
 def calculate_customer_clv(customer, as_of=None):
     """Return the CLV breakdown for one customer. The caller must already have checked access."""
+    return calculate_customers_clv([customer], as_of)[customer]
+
+
+def calculate_customers_clv(customers, as_of=None, *, costs=None, activities=None):
+    """Calculate with the same inputs and formula as a profile. Pass only permitted customer IDs."""
+    if not customers:
+        return {}
     settings = get_settings()
     months = settings["observation_months"]
     start, end = observation_window(as_of, months)
-    annual_factor = 12 / months
+    purchases = defaultdict(list)
+    postings = defaultdict(list)
+    for row in _purchases(customers, end):
+        purchases[row.customer].append(row)
+    for row in cost_rows(end=end, permitted_customers=customers) if costs is None else costs:
+        if getdate(row.posting_date) <= end:
+            postings[row.customer].append(row)
+    rates = activity_names() if activities is None else activities
+    return {customer: _value(customer, purchases[customer], postings[customer], rates, settings, start, end)
+            for customer in customers}
 
-    orders = valid_orders(customer, start, end)
-    window_costs = cost_rows(customer, add_days(start, 1), end)
+
+def _value(customer, purchases, postings, activities, settings, start, end):
+    months = settings["observation_months"]
+    annual_factor = 12 / months
+    orders = [row for row in purchases if getdate(row.order_date) > start]
     acquisition = sum(
-        flt(row.total_cost) for row in cost_rows(customer, end=end)
+        flt(row.total_cost) for row in postings
         if row.cost_category == ACQUISITION_CATEGORY
     )
-    service = [row for row in window_costs if row.cost_category != ACQUISITION_CATEGORY]
-    abc = sum(flt(row.total_cost) for row in service if _is_allocated(row))
-    direct_service = sum(flt(row.total_cost) for row in service if not _is_allocated(row))
+    service = [row for row in postings if row.cost_category != ACQUISITION_CATEGORY and getdate(row.posting_date) > start]
+    abc = sum(flt(row.total_cost) for row in service if (activities.get(row.activity) or {}).get("cost_type") == ALLOCATED)
+    direct_service = sum(flt(row.total_cost) for row in service) - abc
     annual_service_cost = (abc + direct_service) * annual_factor
 
     result = {
@@ -163,7 +179,7 @@ def calculate_customer_clv(customer, as_of=None):
         "observation_months": months,
         "total_orders": len(orders),
         "total_revenue": sum(flt(row.total_amount) for row in orders),
-        "lifetime_revenue": lifetime_revenue(customer, end),
+        "lifetime_revenue": sum(flt(row.total_amount) for row in purchases),
         "average_order_value": None,
         "purchase_frequency": None,
         "gross_margin": settings["gross_margin"],
@@ -199,7 +215,3 @@ def calculate_customer_clv(customer, as_of=None):
         "status": "OK",
     })
     return result
-
-
-def _is_allocated(row):
-    return bool(frappe.db.get_value(ACTIVITY, row.activity, "cost_type") == ALLOCATED)

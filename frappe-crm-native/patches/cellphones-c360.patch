@@ -8296,3 +8296,1223 @@ index 9e42c9e..f6cfb80 100644
    'Timeline',
    ...(data.value?.customer.membership_tier ? ['Loyalty'] : []),
  ])
+
+From 2aee0c51de56f0874132139dfa0922d415ff50cc Mon Sep 17 00:00:00 2001
+From: CellphoneS C360 <release@example.test>
+Date: Wed, 2 Dec 2026 16:59:32 +0000
+Subject: [PATCH] feat: separate operational dashboard and customer analytics
+ in native CRM
+
+---
+ .../components/Customer360/ReportPeriod.vue   |  39 ++
+ .../Customer360/analyticsPresentation.js      |  88 ++++
+ .../components/Customer360/reportFormat.js    |  11 +
+ .../components/Dashboard/NativeDashboard.vue  | 315 +++++++++++++
+ .../src/components/Layouts/AppSidebar.vue     |   2 +-
+ frontend/src/pages/CustomerAnalytics.vue      | 222 ++++-----
+ frontend/src/pages/Dashboard.vue              | 431 ++++++------------
+ frontend/src/router.js                        |   6 +-
+ 8 files changed, 680 insertions(+), 434 deletions(-)
+ create mode 100755 frontend/src/components/Customer360/ReportPeriod.vue
+ create mode 100755 frontend/src/components/Customer360/analyticsPresentation.js
+ create mode 100755 frontend/src/components/Customer360/reportFormat.js
+ create mode 100644 frontend/src/components/Dashboard/NativeDashboard.vue
+
+diff --git a/frontend/src/components/Customer360/ReportPeriod.vue b/frontend/src/components/Customer360/ReportPeriod.vue
+new file mode 100755
+index 0000000..d8b23f7
+--- /dev/null
++++ b/frontend/src/components/Customer360/ReportPeriod.vue
+@@ -0,0 +1,39 @@
++<template>
++  <form class="flex flex-wrap items-end gap-3" @submit.prevent="apply">
++    <FormControl v-model="period" :label="__('Period')" type="select" :options="options" />
++    <template v-if="period === 'custom'">
++      <FormControl v-model="start" :label="__('From date')" type="date" />
++      <FormControl v-model="end" :label="__('To date')" type="date" :min="start || undefined" />
++    </template>
++    <Button type="submit" variant="solid" :disabled="period === 'custom' && (!start || !end || start > end)">{{ __('Apply') }}</Button>
++  </form>
++</template>
++
++<script setup>
++import { ref, watch } from 'vue'
++import { Button, FormControl } from 'frappe-ui'
++
++const props = defineProps({ modelValue: { type: Object, required: true } })
++const emit = defineEmits(['update:modelValue'])
++const period = ref('30d')
++const start = ref('')
++const end = ref('')
++const options = [
++  { value: '7d', label: __('Last 7 days') },
++  { value: '30d', label: __('Last 30 days') },
++  { value: '90d', label: __('Last 90 days') },
++  { value: 'all', label: __('All dates') },
++  { value: 'custom', label: __('Custom period') },
++]
++watch(() => props.modelValue, (value) => {
++  period.value = value.from_date ? 'custom' : value.period
++  start.value = value.from_date || ''
++  end.value = value.to_date || ''
++}, { immediate: true })
++
++function apply() {
++  emit('update:modelValue', period.value === 'custom'
++    ? { from_date: start.value, to_date: end.value }
++    : { period: period.value })
++}
++</script>
+diff --git a/frontend/src/components/Customer360/analyticsPresentation.js b/frontend/src/components/Customer360/analyticsPresentation.js
+new file mode 100755
+index 0000000..a9bc155
+--- /dev/null
++++ b/frontend/src/components/Customer360/analyticsPresentation.js
+@@ -0,0 +1,88 @@
++export const analyticsTabs = [
++  ['customers', 'Customers'], ['sales', 'Sales & Channels'], ['value', 'Customer Value & Cost'],
++  ['loyalty', 'Loyalty'], ['after-sales', 'After-sales'],
++]
++
++const series = (object) => object ? Object.entries(object).map(([label, count]) => ({ label, count })) : null
++const money = (label, value) => [label, value, 'money']
++const rate = (label, value) => [label, value, 'percent']
++
++function customers({ customers: c, identity: i }) {
++  return [c && {
++    title: 'Customer activity',
++    note: 'Repeat purchase rate uses customers with at least one confirmed purchase by the end date. RFM labels can overlap.',
++    cards: [['Total profiles', c.total], ['New profiles', c.new], ['Returning customers', c.repeat ?? undefined],
++      rate('Repeat purchase rate', c.confirmedBuyers == null ? undefined : c.repeatRate)],
++    charts: [['New profiles by month', c.growth], ['RFM and customer segments', c.segments]],
++  }, (c || i) && {
++    title: 'Data quality',
++    cards: [['Profiles without phone or email', c?.withoutContact ?? undefined],
++      ['Possible duplicate profiles', c?.duplicateCustomers ?? undefined],
++      ['Current pending reviews', i?.currentPending], ['Source records in period', i?.total]],
++    charts: i ? [['Intake processing status', i.byStatus]] : [],
++  }]
++}
++
++function sales({ orders: o, leads: l, deals: d, sources, channelMix }) {
++  return [o && {
++    title: 'Orders and receipts',
++    note: 'Order values use the order date. Receipts use the payment date for completed and paid orders.',
++    cards: [money('Valid order value', o.validValue), money('Confirmed receipts', o.receiptsReadable ? o.confirmedReceipts : undefined),
++      money('Average valid order value', o.averageValue), ['Completed orders', o.completed], ['Cancelled orders', o.cancelled]],
++    charts: [['Order value by date (VND)', o.valueTrend], ['Order value by sales channel (VND)', o.valueByChannel],
++      ['Orders by status', o.byStatus]],
++  }, (l || d) && {
++    title: 'Lead and deal outcomes',
++    note: 'Opportunity values are estimates. Win rate counts deals in a won or lost stage.',
++    cards: [['Leads created', l?.total], ['Deals created', d?.total], rate('Lead-to-deal conversion', d?.conversionRate),
++      rate('Deal win rate', d?.winRate), money('Open opportunity value for deals created in period', d?.pipelineValue)],
++    charts: [['Leads by source', l?.bySource], ['Deals by stage', d?.byStage]],
++  }, sources && {
++    title: 'Customer channels',
++    note: 'Channel mix combines profile source, linked intake and valid orders through the selected end date.',
++    cards: [], charts: [['Customer sources', sources], ['Online, offline and omnichannel', channelMix]],
++  }]
++}
++
++function value(data, asOf) {
++  return data ? [{
++    title: 'Costs and estimated customer value',
++    note: __('Cost totals use posting dates. CLV uses the configured {0}-month observation window ending {1}. The average includes only profiles with a CLV estimate.', [data.observationMonths, asOf]),
++    cards: [money('Direct costs', data.directCost), money('ABC costs', data.abcCost),
++      money('Acquisition costs', data.acquisitionCost), money('Service costs', data.serviceCost),
++      money('Average estimated CLV', data.averageClv), ['Profiles with a CLV estimate', data.valuedCustomers]],
++    charts: [['Estimated CLV segments', data.segments], ['Cost by activity (VND)', data.activities]],
++    rankings: [['High CLV customers', data.highest], ['Negative CLV customers', data.negative]],
++  }] : []
++}
++
++function loyalty(data) {
++  if (!data) return []
++  const { snapshot: s, period: p } = data
++  return [{
++    title: 'Loyalty balances',
++    note: 'Balances and tiers are as of the selected end date or today, whichever comes first.',
++    cards: [['Loyalty member profiles', s.total_members], ['Points balance', s.available_points],
++      ['Active vouchers', s.active_vouchers], ['Expired vouchers', s.expired_vouchers]],
++    charts: [['Membership tiers', series(s.tiers)]],
++  }, {
++    title: 'Loyalty activity in period',
++    cards: [['Members with a transaction', p.active_members], ['Points earned', p.earned_points],
++      ['Points redeemed', p.redeemed_points], ['Rewards redeemed', p.redemption_count]],
++    charts: [['Most redeemed rewards', p.top_rewards.map(row => ({ label: row.reward_name || row.reward, count: row.redemptions }))]],
++  }]
++}
++
++function afterSales(t) {
++  return t ? [{
++    title: 'Support ticket outcomes',
++    note: 'Tickets are grouped by creation date and current status. Average handling time requires valid opening and resolution dates.',
++    cards: [['Support tickets', t.total], ['Unresolved tickets in cohort', t.backlog], ['Resolved or closed', t.resolved],
++      rate('Resolution rate', t.resolutionRate), ['Average handling time (hours)', t.averageResolutionHours]],
++    charts: [['Tickets by type', t.byType], ['Tickets by status', t.byStatus],
++      ['Support requests by date', t.trend], ['Complaints by date', t.complaintTrend]],
++  }] : []
++}
++
++const presentation = { customers, sales, value, loyalty, 'after-sales': afterSales }
++export const reportSections = (tab, response) => response ? presentation[tab](response.data, response.asOf).filter(Boolean) : []
+diff --git a/frontend/src/components/Customer360/reportFormat.js b/frontend/src/components/Customer360/reportFormat.js
+new file mode 100755
+index 0000000..9bdc5c3
+--- /dev/null
++++ b/frontend/src/components/Customer360/reportFormat.js
+@@ -0,0 +1,11 @@
++import { formatVND } from '@/components/Customer360/format'
++
++const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
++const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 })
++
++export function reportValue(value, type) {
++  if (value === undefined) return __('No access')
++  if (value === null) return __('No data')
++  if (type === 'money') return formatVND(value)
++  return (type === 'percent' ? percent : number).format(value)
++}
+diff --git a/frontend/src/components/Dashboard/NativeDashboard.vue b/frontend/src/components/Dashboard/NativeDashboard.vue
+new file mode 100644
+index 0000000..0b36e44
+--- /dev/null
++++ b/frontend/src/components/Dashboard/NativeDashboard.vue
+@@ -0,0 +1,315 @@
++<template>
++  <div class="flex flex-col h-full overflow-hidden">
++    <LayoutHeader>
++      <template #left-header>
++        <ViewBreadcrumbs routeName="Dashboard" />
++      </template>
++      <template #right-header>
++        <Button :label="__('Back to dashboard')" @click="$router.push({ name: 'Dashboard' })" />
++        <Button
++          v-if="!editing"
++          :label="__('Refresh')"
++          :iconLeft="LucideRefreshCcw"
++          @click="dashboardItems.reload"
++        />
++        <Button
++          v-if="!editing && isAdmin()"
++          :label="__('Edit')"
++          :iconLeft="LucidePenLine"
++          @click="enableEditing"
++        />
++        <Button
++          v-if="editing"
++          :label="__('Chart')"
++          iconLeft="lucide-plus"
++          @click="showAddChartModal = true"
++        />
++        <Button
++          v-if="editing && isAdmin()"
++          :label="__('Reset to Default')"
++          :iconLeft="LucideUndo2"
++          @click="resetToDefault"
++        />
++        <Button v-if="editing" :label="__('Cancel')" @click="cancel" />
++        <Button
++          v-if="editing"
++          variant="solid"
++          :label="__('Save')"
++          :disabled="!dirty"
++          :loading="saveDashboard.loading"
++          @click="save"
++        />
++      </template>
++    </LayoutHeader>
++
++    <div class="p-5 pb-2 flex items-center gap-4">
++      <Dropdown
++        v-if="!showDatePicker"
++        v-model="preset"
++        :options="options"
++        class="form-control"
++        :placeholder="__('Select Range')"
++        :button="{
++          label: __(preset),
++          class:
++            '!w-full justify-start [&>span]:mr-auto [&>svg]:text-ink-gray-5',
++          variant: 'outline',
++          iconRight: 'lucide-chevron-down',
++          iconLeft: 'lucide-calendar',
++        }"
++      />
++      <DateRangePicker
++        v-else
++        ref="datePickerRef"
++        class="!w-48"
++        :model-value="filters.period ? parseDateRange(filters.period) : []"
++        variant="outline"
++        :placeholder="__('Period')"
++        :formatter="formatRange"
++        @change="
++          (v) =>
++            updateFilter('period', v, () => {
++              showDatePicker = false
++              if (!v) {
++                filters.period = getLastXDays()
++                preset = 'Last 30 Days'
++              } else {
++                preset = formatter(v)
++              }
++            })
++        "
++      >
++        <template #prefix>
++          <LucideCalendar class="size-4 text-ink-gray-5 mr-2" />
++        </template>
++      </DateRangePicker>
++      <Link
++        v-if="isAdmin() || isManager()"
++        class="form-control w-48"
++        variant="outline"
++        :value="filters.user && getUser(filters.user).full_name"
++        doctype="User"
++        :filters="{
++          name: ['in', users.data.crmUsers?.map((u) => u.name)],
++          ignore_user_type: 1,
++        }"
++        :placeholder="__('Sales User')"
++        :hideMe="true"
++        @change="(v) => updateFilter('user', v)"
++      >
++        <template #prefix>
++          <UserAvatar
++            v-if="filters.user"
++            class="mr-2"
++            :user="filters.user"
++            size="sm"
++          />
++        </template>
++        <template #item-prefix="{ option }">
++          <UserAvatar class="mr-2" :user="option.value" size="sm" />
++        </template>
++        <template #item-label="{ option }">
++          <Tooltip :text="option.value">
++            <div class="cursor-pointer text-ink-gray-9">
++              {{ getUser(option.value).full_name }}
++            </div>
++          </Tooltip>
++        </template>
++      </Link>
++    </div>
++
++    <div class="w-full overflow-y-scroll">
++      <DashboardGrid
++        v-if="!dashboardItems.loading && dashboardItems.data"
++        v-model="dashboardItems.data"
++        class="pt-1"
++        :editing="editing"
++      />
++    </div>
++  </div>
++  <AddChartModal
++    v-if="showAddChartModal"
++    v-model="showAddChartModal"
++    v-model:items="dashboardItems.data"
++  />
++</template>
++
++<script setup lang="ts">
++import AddChartModal from '@/components/Dashboard/AddChartModal.vue'
++import LucideRefreshCcw from '~icons/lucide/refresh-ccw'
++import LucideUndo2 from '~icons/lucide/undo-2'
++import LucidePenLine from '~icons/lucide/pen-line'
++import DashboardGrid from '@/components/Dashboard/DashboardGrid.vue'
++import UserAvatar from '@/components/UserAvatar.vue'
++import ViewBreadcrumbs from '@/components/ViewBreadcrumbs.vue'
++import LayoutHeader from '@/components/LayoutHeader.vue'
++import Link from '@/components/Controls/Link.vue'
++import { usersStore } from '@/stores/users'
++import { getSettings } from '@/stores/settings'
++import { copy } from '@/utils'
++import {
++  getLastXDays,
++  formatter,
++  formatRange,
++  parseDateRange,
++} from '@/utils/dashboard'
++import {
++  usePageMeta,
++  createResource,
++  DateRangePicker,
++  Dropdown,
++  Tooltip,
++} from 'frappe-ui'
++import { ref, reactive, computed, provide } from 'vue'
++
++const { users, getUser, isManager, isAdmin } = usersStore()
++const { brand } = getSettings()
++
++const editing = ref(false)
++
++const showDatePicker = ref(false)
++const datePickerRef = ref(null)
++const preset = ref('Last 30 Days')
++const showAddChartModal = ref(false)
++
++const filters = reactive({
++  period: getLastXDays(),
++  user: null,
++})
++
++const fromDate = computed(() => {
++  return parseDateRange(filters.period)[0] || null
++})
++
++const toDate = computed(() => {
++  return parseDateRange(filters.period)[1] || null
++})
++
++function updateFilter(key: string, value: unknown, callback?: () => void) {
++  filters[key] = value
++  callback?.()
++  dashboardItems.reload()
++}
++
++const options = computed(() => [
++  {
++    group: 'Presets',
++    hideLabel: true,
++    options: [
++      {
++        label: __('Last 7 Days'),
++        onClick: () => {
++          preset.value = 'Last 7 Days'
++          filters.period = getLastXDays(7)
++          dashboardItems.reload()
++        },
++      },
++      {
++        label: __('Last 30 Days'),
++        onClick: () => {
++          preset.value = 'Last 30 Days'
++          filters.period = getLastXDays(30)
++          dashboardItems.reload()
++        },
++      },
++      {
++        label: __('Last 60 Days'),
++        onClick: () => {
++          preset.value = 'Last 60 Days'
++          filters.period = getLastXDays(60)
++          dashboardItems.reload()
++        },
++      },
++      {
++        label: __('Last 90 Days'),
++        onClick: () => {
++          preset.value = 'Last 90 Days'
++          filters.period = getLastXDays(90)
++          dashboardItems.reload()
++        },
++      },
++    ],
++  },
++  {
++    label: __('Custom Range'),
++    onClick: () => {
++      showDatePicker.value = true
++      setTimeout(() => datePickerRef.value?.open(), 0)
++      preset.value = 'Custom Range'
++      filters.period = null // Reset period to allow custom date selection
++    },
++  },
++])
++
++const dashboardItems = createResource({
++  url: 'crm.api.dashboard.get_dashboard',
++  makeParams() {
++    return {
++      from_date: fromDate.value,
++      to_date: toDate.value,
++      user: filters.user,
++    }
++  },
++  auto: true,
++})
++
++const dirty = computed(() => {
++  if (!editing.value) return false
++  return JSON.stringify(dashboardItems.data) !== JSON.stringify(oldItems.value)
++})
++
++const oldItems = ref([])
++
++provide('fromDate', fromDate)
++provide('toDate', toDate)
++provide('filters', filters)
++
++function enableEditing() {
++  editing.value = true
++  oldItems.value = copy(dashboardItems.data)
++}
++
++function cancel() {
++  editing.value = false
++  dashboardItems.data = copy(oldItems.value)
++}
++
++const saveDashboard = createResource({
++  url: 'frappe.client.set_value',
++  method: 'POST',
++  onSuccess: () => {
++    dashboardItems.reload()
++    editing.value = false
++  },
++})
++
++function save() {
++  const dashboardItemsCopy = copy(dashboardItems.data)
++
++  dashboardItemsCopy.forEach((item: Record<string, unknown>) => {
++    delete item.data
++  })
++
++  saveDashboard.submit({
++    doctype: 'CRM Dashboard',
++    name: 'Manager Dashboard',
++    fieldname: 'layout',
++    value: JSON.stringify(dashboardItemsCopy),
++  })
++}
++
++function resetToDefault() {
++  createResource({
++    url: 'crm.api.dashboard.reset_to_default',
++    auto: true,
++    onSuccess: () => {
++      dashboardItems.reload()
++      editing.value = false
++    },
++  })
++}
++
++usePageMeta(() => {
++  return { title: __('CRM Dashboard'), icon: brand.favicon }
++})
++</script>
+diff --git a/frontend/src/components/Layouts/AppSidebar.vue b/frontend/src/components/Layouts/AppSidebar.vue
+index 38d65ce..c1ad623 100644
+--- a/frontend/src/components/Layouts/AppSidebar.vue
++++ b/frontend/src/components/Layouts/AppSidebar.vue
+@@ -317,7 +317,7 @@ const allViews = computed(() => {
+       name: 'All Views',
+       hideLabel: true,
+       opened: true,
+-      views: (isDepartmentUser.value || staffAccess.data?.nativeSales === false ? [] : links).map((link) => ({
++      views: (isDepartmentUser.value || staffAccess.data?.nativeSales === false ? [{ label: 'Dashboard', route: 'Dashboard', icon: 'lucide-layout-dashboard' }] : links).map((link) => ({
+         label: link.label,
+         icon: link.icon,
+         key: link.route,
+diff --git a/frontend/src/pages/CustomerAnalytics.vue b/frontend/src/pages/CustomerAnalytics.vue
+index 4a8700a..715aa92 100644
+--- a/frontend/src/pages/CustomerAnalytics.vue
++++ b/frontend/src/pages/CustomerAnalytics.vue
+@@ -1,144 +1,98 @@
+ <template>
+-  <main class="c360-page flex h-full min-h-0 flex-col overflow-auto bg-surface-base">
+-    <header class="border-b border-outline-gray-2 px-5 py-4">
+-      <h1 class="text-xl font-semibold text-ink-gray-9">{{ __('Customer Analytics') }}</h1>
+-    </header>
+-    <div class="space-y-6 p-5">
+-      <form class="flex flex-wrap items-end gap-3" @submit.prevent="applyPeriod">
+-        <FormControl v-model="period" :label="__('Period')" type="select" :options="periods" />
+-        <template v-if="period === 'custom'">
+-          <FormControl v-model="start" :label="__('From date')" type="date" />
+-          <FormControl v-model="end" :label="__('To date')" type="date" />
+-        </template>
+-        <Button type="submit" variant="solid" :loading="kpis.loading" :disabled="period === 'custom' && (!start || !end)">
+-          {{ __('Apply') }}
+-        </Button>
+-      </form>
+-
+-      <p v-if="kpis.loading" role="status">{{ __('Loading analytics') }}</p>
+-      <p v-else-if="kpis.error" role="alert" class="text-sm text-ink-red-5">
+-        {{ customerError(kpis.error, 'Unable to load analytics.', __) }}
+-        <Button @click="kpis.reload()">{{ __('Retry') }}</Button>
+-      </p>
+-      <p v-else-if="!groups.length" class="text-sm text-ink-gray-6">{{ __('No analytics are available for this account.') }}</p>
+-      <template v-else>
+-        <section v-for="group in groups" :key="group.title" class="space-y-3">
+-          <h2 class="text-lg font-semibold">{{ __(group.title) }}</h2>
+-          <p v-if="group.note" class="text-sm text-ink-gray-6">{{ __(group.note) }}</p>
+-          <dl class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+-            <div v-for="[label, value, format] in group.cards" :key="label" class="rounded-lg border border-outline-gray-2 p-4">
+-              <dt class="text-sm text-ink-gray-6">{{ __(label) }}</dt>
+-              <dd class="mt-2 text-lg font-semibold tabular-nums">{{ formatValue(value, format) }}</dd>
+-            </div>
+-          </dl>
+-          <div v-if="group.charts.length" class="grid gap-4 xl:grid-cols-2">
+-            <ChartCard v-for="[title, data] in group.charts" :key="title" class="min-h-64">
+-              <BarChart
+-                v-if="data?.length"
+-                :title="__(title)"
+-                :data="data.map(row => ({ label: __(row.label), count: row.count }))"
+-                x="label"
+-                :y="['count']"
+-                :series-config="{ count: { color: '#D70018', showDataLabels: true } }"
+-              />
+-              <p v-else class="p-4 text-sm text-ink-gray-6">{{ __(title) }} · {{ data == null ? __('Unavailable for this account') : __('No data for this period') }}</p>
+-            </ChartCard>
++  <div class="flex h-full min-h-0 flex-col overflow-hidden bg-surface-base">
++    <LayoutHeader>
++      <template #left-header><h1 class="text-lg font-semibold">{{ __('Customer Analytics') }}</h1></template>
++      <template #right-header><Button icon-left="lucide-refresh-ccw" :label="__('Refresh')" @click="reload" /></template>
++    </LayoutHeader>
++    <main class="space-y-5 overflow-auto p-5">
++      <div v-if="tabs.length" class="space-y-4">
++        <nav class="flex flex-wrap gap-2 border-b border-outline-gray-2" :aria-label="__('Analytics reports')">
++          <RouterLink v-for="[key, label] in tabs" :key="key" :to="{ query: { tab: key } }"
++            :aria-current="tab === key ? 'page' : undefined"
++            :class="['border-b-2 px-3 py-2 text-sm', tab === key ? 'border-[#D70018] font-medium text-ink-gray-9' : 'border-transparent text-ink-gray-6']">
++            {{ __(label) }}
++          </RouterLink>
++        </nav>
++        <ReportPeriod v-model="period" />
++      </div>
++      <p v-if="loading" role="status">{{ __('Loading analytics') }}</p>
++      <p v-else-if="error" role="alert" class="text-ink-red-5">{{ error }} <Button @click="reload">{{ __('Retry') }}</Button></p>
++      <p v-else-if="!sections.length" class="text-sm text-ink-gray-6">{{ __('This report is unavailable for your account.') }}</p>
++      <section v-for="section in sections" v-else :key="section.title" class="space-y-3">
++        <h2 class="text-lg font-semibold">{{ __(section.title) }}</h2>
++        <p v-if="section.note" class="text-sm text-ink-gray-6">{{ __(section.note) }}</p>
++        <dl v-if="section.cards.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
++          <div v-for="[label, value, type] in section.cards" :key="label" class="rounded-lg border border-outline-gray-2 p-4">
++            <dt class="text-sm text-ink-gray-6">{{ __(label) }}</dt>
++            <dd class="mt-2 text-lg font-semibold tabular-nums">{{ reportValue(value, type) }}</dd>
++          </div>
++        </dl>
++        <div v-if="section.charts.length" class="grid gap-4 xl:grid-cols-2">
++          <ChartCard v-for="[title, points] in section.charts" :key="title" class="min-h-64">
++            <BarChart v-if="points?.length" :title="__(title)" x="label" :y="['count']"
++              :data="points.map(row => ({ label: __(row.label), count: Number(row.count) }))"
++              :series-config="{ count: { color: '#D70018' } }" />
++            <p v-else class="p-4 text-sm text-ink-gray-6">{{ __(title) }} · {{ points == null ? __('Unavailable') : __('No data for this period') }}</p>
++          </ChartCard>
++        </div>
++        <div v-if="section.rankings" class="grid gap-4 xl:grid-cols-2">
++          <div v-for="[title, rows] in section.rankings" :key="title" class="overflow-x-auto rounded-lg border border-outline-gray-2 p-4">
++            <h3 class="font-medium">{{ __(title) }}</h3>
++            <table v-if="rows.length" class="mt-2 w-full min-w-max text-left text-sm">
++              <thead><tr class="text-ink-gray-6"><th class="p-2">{{ __('Customer') }}</th><th class="p-2">{{ __('Estimated CLV') }}</th><th class="p-2">{{ __('Annual service cost') }}</th></tr></thead>
++              <tbody>
++                <tr v-for="row in rows" :key="row.id" class="border-t border-outline-gray-2">
++                  <td class="p-2"><RouterLink class="underline" :to="{ name: 'Customer360Detail', params: { customerId: row.id } }">{{ row.name || row.id }}</RouterLink></td>
++                  <td class="p-2">{{ reportValue(row.clv, 'money') }}</td>
++                  <td class="p-2">{{ reportValue(row.serviceCost, 'money') }}</td>
++                </tr>
++              </tbody>
++            </table>
++            <p v-else class="mt-2 text-sm text-ink-gray-6">{{ __('No customers in this group.') }}</p>
+           </div>
+-        </section>
+-      </template>
+-    </div>
+-  </main>
++        </div>
++      </section>
++    </main>
++  </div>
+ </template>
+ 
+ <script setup>
+-import { customerError } from '@/components/Customer360/errors'
+-import { Button, FormControl, createResource } from 'frappe-ui'
++import { computed, ref, watch } from 'vue'
++import { useRoute, RouterLink } from 'vue-router'
++import { Button, frappeRequest } from 'frappe-ui'
+ import { BarChart, ChartCard } from 'frappe-ui/charts'
+-import { computed, ref } from 'vue'
+-import { formatVND } from '@/components/Customer360/format'
+-
+-const period = ref('30d')
+-const start = ref('')
+-const end = ref('')
+-const periods = [
+-  { value: '7d', label: __('Last 7 days') },
+-  { value: '30d', label: __('Last 30 days') },
+-  { value: '90d', label: __('Last 90 days') },
+-  { value: 'all', label: __('All dates') },
+-  { value: 'custom', label: __('Custom period') },
+-]
+-const kpis = createResource({
+-  url: 'cellphones_c360.api.analytics.get_analytics_overview',
+-  method: 'GET',
+-  params: { period: period.value },
+-  auto: true,
+-})
+-const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 })
+-const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
++import LayoutHeader from '@/components/LayoutHeader.vue'
++import ReportPeriod from '@/components/Customer360/ReportPeriod.vue'
++import { reportValue } from '@/components/Customer360/reportFormat'
++import { analyticsTabs, reportSections } from '@/components/Customer360/analyticsPresentation'
++import { customerError } from '@/components/Customer360/errors'
+ 
+-function applyPeriod() {
+-  kpis.fetch(period.value === 'custom'
+-    ? { from_date: start.value, to_date: end.value }
+-    : { period: period.value })
+-}
++const route = useRoute()
++const access = ref(null)
++const period = ref({ period: '30d' })
++const tabs = computed(() => analyticsTabs.filter(([key]) => access.value?.[key]))
++const tab = computed(() => tabs.value.some(([key]) => key === route.query.tab) ? route.query.tab : tabs.value[0]?.[0])
++const response = ref(null)
++const sections = computed(() => tab.value ? reportSections(tab.value, response.value) : [])
++const loading = ref(false)
++const error = ref('')
++let latest = 0
++const request = (method, params) => frappeRequest({ url: `cellphones_c360.api.reporting.${method}`, method: 'GET', params })
+ 
+-function formatValue(value, format) {
+-  if (value == null) return '—'
+-  if (format === 'money') return formatVND(value)
+-  return (format === 'percent' ? percent : number).format(value)
++async function reload() {
++  const id = ++latest
++  loading.value = true
++  error.value = ''
++  response.value = null
++  try {
++    if (!access.value) access.value = await request('get_tabs')
++    const result = tab.value ? await request('get_report', { tab: tab.value, ...period.value }) : null
++    if (id === latest) response.value = result
++  } catch (err) {
++    if (id === latest) error.value = customerError(err, 'Unable to load analytics.', __)
++  } finally {
++    if (id === latest) loading.value = false
++  }
+ }
+-
+-const groups = computed(() => {
+-  const { customers, identity, orders, tickets } = kpis.data || {}
+-  return [
+-    customers && {
+-      title: 'Customers',
+-      note: 'Profiles and channel history up to the selected end date. New profiles are based on creation dates. Returning customers require at least two completed, paid purchases. Segments can overlap. Hotline is grouped with online/remote channels.',
+-      cards: [
+-        ['Total profiles (not merged)', customers.total],
+-        ['Profiles created in period', customers.new],
+-        ['Returning customers (confirmed purchases)', customers.repeat],
+-        ['Customers with valid orders in period', customers.withOrders],
+-      ],
+-      charts: [
+-        ['Customer channel mix', customers.interactionChannels],
+-        ['Customer segments', customers.segments],
+-        ['New profile sources', customers.bySource],
+-        ['New profiles by customer type', customers.byType],
+-      ],
+-    },
+-    (identity || customers?.duplicateCustomers != null) && {
+-      title: 'Identity & Data Quality',
+-      note: 'Pending reviews (all dates) shows the current backlog. Other source metrics count records received in the selected period, using their current processing status.',
+-      cards: [
+-        ['Pending reviews (all dates)', identity?.currentPending],
+-        ['Possible duplicate profiles', customers?.duplicateCustomers],
+-        ['Source records received', identity?.total],
+-        ['Created', identity?.created], ['Linked', identity?.linked],
+-        ['Needs Review (in period)', identity?.needsReview], ['Invalid', identity?.invalid],
+-      ],
+-      charts: identity ? [['Source records by processing status', identity.byStatus]] : [],
+-    },
+-    orders && {
+-      title: 'Orders',
+-      note: 'Valid orders include Confirmed, Processing and Completed. Confirmed receipts count completed, paid orders by payment date. Multiple valid orders do not necessarily mean completed purchases.',
+-      cards: [
+-        ['Orders', orders.total], ['Completed', orders.completed], ['Cancelled', orders.cancelled],
+-        ['Valid order value', orders.validValue, 'money'], ['Confirmed receipts', orders.confirmedReceipts, 'money'],
+-        ['Average valid order value', orders.averageValue, 'money'],
+-        ['Customers with 2+ valid orders', orders.repeatCustomers],
+-      ],
+-      charts: [['Orders by status', orders.byStatus], ['Orders by date', orders.trend]],
+-    },
+-    tickets && {
+-      title: 'After-sales',
+-      note: 'Tickets received in the selected period, grouped by current status. Resolution time uses available valid created and resolved dates.',
+-      cards: [
+-        ['Tickets', tickets.total], ['Backlog', tickets.backlog], ['Resolved & Closed', tickets.resolved],
+-        ['Resolution rate', tickets.resolutionRate, 'percent'], ['Average handling time (hours)', tickets.averageResolutionHours],
+-      ],
+-      charts: [['Tickets by status', tickets.byStatus], ['Tickets by type', tickets.byType], ['Tickets by date', tickets.trend]],
+-    },
+-  ].filter(Boolean)
+-})
++watch([() => route.query.tab, period], reload, { immediate: true })
+ </script>
+diff --git a/frontend/src/pages/Dashboard.vue b/frontend/src/pages/Dashboard.vue
+index 4706a7d..d9a39e8 100644
+--- a/frontend/src/pages/Dashboard.vue
++++ b/frontend/src/pages/Dashboard.vue
+@@ -1,314 +1,153 @@
+ <template>
+-  <div class="flex flex-col h-full overflow-hidden">
++  <NativeDashboard v-if="canOpenSaved && route.query.view === 'saved'" />
++  <div v-else class="flex h-full min-h-0 flex-col overflow-hidden bg-surface-base">
+     <LayoutHeader>
+-      <template #left-header>
+-        <ViewBreadcrumbs routeName="Dashboard" />
+-      </template>
++      <template #left-header><ViewBreadcrumbs route-name="Dashboard" /></template>
+       <template #right-header>
+-        <Button
+-          v-if="!editing"
+-          :label="__('Refresh')"
+-          :iconLeft="LucideRefreshCcw"
+-          @click="dashboardItems.reload"
+-        />
+-        <Button
+-          v-if="!editing && isAdmin()"
+-          :label="__('Edit')"
+-          :iconLeft="LucidePenLine"
+-          @click="enableEditing"
+-        />
+-        <Button
+-          v-if="editing"
+-          :label="__('Chart')"
+-          iconLeft="lucide-plus"
+-          @click="showAddChartModal = true"
+-        />
+-        <Button
+-          v-if="editing && isAdmin()"
+-          :label="__('Reset to Default')"
+-          :iconLeft="LucideUndo2"
+-          @click="resetToDefault"
+-        />
+-        <Button v-if="editing" :label="__('Cancel')" @click="cancel" />
+-        <Button
+-          v-if="editing"
+-          variant="solid"
+-          :label="__('Save')"
+-          :disabled="!dirty"
+-          :loading="saveDashboard.loading"
+-          @click="save"
+-        />
++        <Button v-if="canOpenSaved" :label="__('Saved charts')" @click="router.push({ query: { view: 'saved' } })" />
++        <Button icon-left="lucide-refresh-ccw" :label="__('Refresh')" @click="load" />
+       </template>
+     </LayoutHeader>
+-
+-    <div class="p-5 pb-2 flex items-center gap-4">
+-      <Dropdown
+-        v-if="!showDatePicker"
+-        v-model="preset"
+-        :options="options"
+-        class="form-control"
+-        :placeholder="__('Select Range')"
+-        :button="{
+-          label: __(preset),
+-          class:
+-            '!w-full justify-start [&>span]:mr-auto [&>svg]:text-ink-gray-5',
+-          variant: 'outline',
+-          iconRight: 'lucide-chevron-down',
+-          iconLeft: 'lucide-calendar',
+-        }"
+-      />
+-      <DateRangePicker
+-        v-else
+-        ref="datePickerRef"
+-        class="!w-48"
+-        :model-value="filters.period ? parseDateRange(filters.period) : []"
+-        variant="outline"
+-        :placeholder="__('Period')"
+-        :formatter="formatRange"
+-        @change="
+-          (v) =>
+-            updateFilter('period', v, () => {
+-              showDatePicker = false
+-              if (!v) {
+-                filters.period = getLastXDays()
+-                preset = 'Last 30 Days'
+-              } else {
+-                preset = formatter(v)
+-              }
+-            })
+-        "
+-      >
+-        <template #prefix>
+-          <LucideCalendar class="size-4 text-ink-gray-5 mr-2" />
+-        </template>
+-      </DateRangePicker>
+-      <Link
+-        v-if="isAdmin() || isManager()"
+-        class="form-control w-48"
+-        variant="outline"
+-        :value="filters.user && getUser(filters.user).full_name"
+-        doctype="User"
+-        :filters="{
+-          name: ['in', users.data.crmUsers?.map((u) => u.name)],
+-          ignore_user_type: 1,
+-        }"
+-        :placeholder="__('Sales User')"
+-        :hideMe="true"
+-        @change="(v) => updateFilter('user', v)"
+-      >
+-        <template #prefix>
+-          <UserAvatar
+-            v-if="filters.user"
+-            class="mr-2"
+-            :user="filters.user"
+-            size="sm"
+-          />
+-        </template>
+-        <template #item-prefix="{ option }">
+-          <UserAvatar class="mr-2" :user="option.value" size="sm" />
+-        </template>
+-        <template #item-label="{ option }">
+-          <Tooltip :text="option.value">
+-            <div class="cursor-pointer text-ink-gray-9">
+-              {{ getUser(option.value).full_name }}
+-            </div>
+-          </Tooltip>
+-        </template>
+-      </Link>
+-    </div>
+-
+-    <div class="w-full overflow-y-scroll">
+-      <DashboardGrid
+-        v-if="!dashboardItems.loading && dashboardItems.data"
+-        v-model="dashboardItems.data"
+-        class="pt-1"
+-        :editing="editing"
+-      />
+-    </div>
++    <main class="space-y-6 overflow-auto p-5">
++      <ReportPeriod :model-value="period" @update:model-value="applyPeriod" />
++      <p v-if="loading" role="status">{{ __('Loading dashboard') }}</p>
++      <p v-else-if="error" role="alert" class="text-ink-red-5">{{ error }} <Button @click="load">{{ __('Retry') }}</Button></p>
++      <template v-else-if="entry">
++        <section class="space-y-3">
++          <Button icon-left="lucide-arrow-left" :label="__('Back to dashboard')" @click="open('')" />
++          <h1 class="text-xl font-semibold">{{ __(entry[1]) }}</h1>
++          <p class="text-sm text-ink-gray-6">{{ __(descriptions[entry[0]]) }}</p>
++          <p v-if="!work.items.length">{{ __('No matching records') }}</p>
++          <ul v-else class="divide-y divide-outline-gray-2 rounded-lg border border-outline-gray-2">
++            <li v-for="item in work.items" :key="item.name" class="flex flex-wrap items-center justify-between gap-2 p-3">
++              <RouterLink v-if="nativeLink(item.name)" :to="nativeLink(item.name)" class="font-medium underline">{{ title(item) }}</RouterLink>
++              <a v-else :href="deskLink(item.name)" class="font-medium underline">{{ title(item) }}</a>
++              <span class="text-sm text-ink-gray-6">{{ rowDetail(item) }}</span>
++            </li>
++          </ul>
++          <div class="flex gap-2">
++            <Button v-if="page > 1" :label="__('Previous')" @click="go(page - 1)" />
++            <Button v-if="work.hasMore" :label="__('Next')" @click="go(page + 1)" />
++          </div>
++        </section>
++      </template>
++      <p v-else-if="!Object.keys(metrics).length">{{ __('No dashboard metrics are available for this account.') }}</p>
++      <template v-else>
++        <section v-for="[heading, items] in sections" :key="heading" class="space-y-3">
++          <h2 class="text-lg font-semibold">{{ __(heading) }}</h2>
++          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
++            <RouterLink v-for="[key, label, type] in items" :key="key" :to="target(key)"
++              class="rounded-lg border border-outline-gray-2 p-4 hover:border-outline-gray-4 hover:bg-surface-gray-2">
++              <p class="text-sm text-ink-gray-7">{{ __(label) }}</p>
++              <p class="mt-2 text-xl font-semibold tabular-nums">{{ reportValue(metrics[key], type) }}</p>
++              <p class="mt-1 text-xs text-ink-gray-6">{{ __(descriptions[key]) }}</p>
++            </RouterLink>
++          </div>
++        </section>
++        <section class="space-y-3">
++          <h2 class="text-lg font-semibold">{{ __('Work to review') }}</h2>
++          <ul class="divide-y divide-outline-gray-2 rounded-lg border border-outline-gray-2">
++            <li v-for="[key, label] in accessible(queues)" :key="key">
++              <RouterLink :to="target(key)" class="flex flex-wrap items-center justify-between gap-2 p-3 hover:bg-surface-gray-2">
++                <span>{{ __(label) }} <small class="ml-2 text-ink-gray-6">{{ __(descriptions[key]) }}</small></span>
++                <span class="font-semibold tabular-nums">{{ reportValue(metrics[key]) }} →</span>
++              </RouterLink>
++            </li>
++          </ul>
++          <p v-if="Object.hasOwn(metrics, 'open_tickets')" class="text-sm text-ink-gray-6">{{ __('Tickets do not have a configured due date.') }}</p>
++        </section>
++      </template>
++    </main>
+   </div>
+-  <AddChartModal
+-    v-if="showAddChartModal"
+-    v-model="showAddChartModal"
+-    v-model:items="dashboardItems.data"
+-  />
+ </template>
+ 
+-<script setup lang="ts">
+-import AddChartModal from '@/components/Dashboard/AddChartModal.vue'
+-import LucideRefreshCcw from '~icons/lucide/refresh-ccw'
+-import LucideUndo2 from '~icons/lucide/undo-2'
+-import LucidePenLine from '~icons/lucide/pen-line'
+-import DashboardGrid from '@/components/Dashboard/DashboardGrid.vue'
+-import UserAvatar from '@/components/UserAvatar.vue'
+-import ViewBreadcrumbs from '@/components/ViewBreadcrumbs.vue'
++<script setup>
++import { computed, ref, watch } from 'vue'
++import { useRoute, useRouter, RouterLink } from 'vue-router'
++import { Button, frappeRequest } from 'frappe-ui'
+ import LayoutHeader from '@/components/LayoutHeader.vue'
+-import Link from '@/components/Controls/Link.vue'
++import ViewBreadcrumbs from '@/components/ViewBreadcrumbs.vue'
++import NativeDashboard from '@/components/Dashboard/NativeDashboard.vue'
++import ReportPeriod from '@/components/Customer360/ReportPeriod.vue'
++import { reportValue } from '@/components/Customer360/reportFormat'
++import { customerError } from '@/components/Customer360/errors'
++import { formatDateTime } from '@/components/Customer360/format'
+ import { usersStore } from '@/stores/users'
+-import { getSettings } from '@/stores/settings'
+-import { copy } from '@/utils'
+-import {
+-  getLastXDays,
+-  formatter,
+-  formatRange,
+-  parseDateRange,
+-} from '@/utils/dashboard'
+-import {
+-  usePageMeta,
+-  createResource,
+-  DateRangePicker,
+-  Dropdown,
+-  Tooltip,
+-} from 'frappe-ui'
+-import { ref, reactive, computed, provide } from 'vue'
+-
+-const { users, getUser, isManager, isAdmin } = usersStore()
+-const { brand } = getSettings()
+-
+-const editing = ref(false)
+-
+-const showDatePicker = ref(false)
+-const datePickerRef = ref(null)
+-const preset = ref('Last 30 Days')
+-const showAddChartModal = ref(false)
+-
+-const filters = reactive({
+-  period: getLastXDays(),
+-  user: null,
+-})
+-
+-const fromDate = computed(() => {
+-  return parseDateRange(filters.period)[0] || null
+-})
+-
+-const toDate = computed(() => {
+-  return parseDateRange(filters.period)[1] || null
+-})
+ 
+-function updateFilter(key: string, value: unknown, callback?: () => void) {
+-  filters[key] = value
+-  callback?.()
+-  dashboardItems.reload()
++const route = useRoute()
++const router = useRouter()
++const { isAdmin, isManager } = usersStore()
++const canOpenSaved = computed(() => isAdmin() || isManager())
++const inPeriod = [['new_leads', 'New Leads'], ['new_orders', 'New Orders'], ['receipts', 'Confirmed Receipts', 'money']]
++const current = [['open_deals', 'Open Deals'], ['unread', 'Unread Messages'], ['open_tickets', 'Open Support Tickets'],
++  ['pending_tasks', 'Pending Tasks'], ['pipeline', 'Sales Pipeline', 'money']]
++const queues = [['unassigned_leads', 'Unassigned leads'], ['deals_follow_up', 'Deals to follow up'],
++  ['awaiting_reply', 'Conversations awaiting a reply'], ['identity_review', 'Profiles awaiting verification'],
++  ['unconfirmed_orders', 'Orders awaiting confirmation'], ['open_tickets', 'Unresolved support tickets'], ['care_due', 'Customer care due']]
++const descriptions = {
++  new_leads: 'Created in the selected period', new_orders: 'Created in the selected period',
++  receipts: 'Paid in the selected period and completed', open_deals: 'Non-terminal sales stages',
++  pipeline: 'Expected value of open deals in VND', unread: 'Unread messages across visible conversations',
++  open_tickets: 'Open, pending or in progress', pending_tasks: 'Backlog, to do or in progress',
++  unassigned_leads: 'Unconverted and without a lead owner', deals_follow_up: 'Open deals with a due task',
++  awaiting_reply: 'Latest inbound message still needs a successful reply', identity_review: 'Source records in Needs Review',
++  unconfirmed_orders: 'Orders in Draft', care_due: 'Due follow-up tasks for visible orders',
+ }
+-
+-const options = computed(() => [
+-  {
+-    group: 'Presets',
+-    hideLabel: true,
+-    options: [
+-      {
+-        label: __('Last 7 Days'),
+-        onClick: () => {
+-          preset.value = 'Last 7 Days'
+-          filters.period = getLastXDays(7)
+-          dashboardItems.reload()
+-        },
+-      },
+-      {
+-        label: __('Last 30 Days'),
+-        onClick: () => {
+-          preset.value = 'Last 30 Days'
+-          filters.period = getLastXDays(30)
+-          dashboardItems.reload()
+-        },
+-      },
+-      {
+-        label: __('Last 60 Days'),
+-        onClick: () => {
+-          preset.value = 'Last 60 Days'
+-          filters.period = getLastXDays(60)
+-          dashboardItems.reload()
+-        },
+-      },
+-      {
+-        label: __('Last 90 Days'),
+-        onClick: () => {
+-          preset.value = 'Last 90 Days'
+-          filters.period = getLastXDays(90)
+-          dashboardItems.reload()
+-        },
+-      },
+-    ],
+-  },
+-  {
+-    label: __('Custom Range'),
+-    onClick: () => {
+-      showDatePicker.value = true
+-      setTimeout(() => datePickerRef.value?.open(), 0)
+-      preset.value = 'Custom Range'
+-      filters.period = null // Reset period to allow custom date selection
+-    },
+-  },
+-])
+-
+-const dashboardItems = createResource({
+-  url: 'crm.api.dashboard.get_dashboard',
+-  makeParams() {
+-    return {
+-      from_date: fromDate.value,
+-      to_date: toDate.value,
+-      user: filters.user,
+-    }
+-  },
+-  auto: true,
+-})
+-
+-const dirty = computed(() => {
+-  if (!editing.value) return false
+-  return JSON.stringify(dashboardItems.data) !== JSON.stringify(oldItems.value)
+-})
+-
+-const oldItems = ref([])
+-
+-provide('fromDate', fromDate)
+-provide('toDate', toDate)
+-provide('filters', filters)
+-
+-function enableEditing() {
+-  editing.value = true
+-  oldItems.value = copy(dashboardItems.data)
++const entry = computed(() => [...inPeriod, ...queues, ...current].find(([key]) => key === route.query.work))
++const period = computed(() => route.query.from && route.query.to
++  ? { from_date: String(route.query.from), to_date: String(route.query.to) }
++  : { period: ['all', '7d', '30d', '90d'].includes(route.query.period) ? route.query.period : '30d' })
++const page = computed(() => Math.max(1, Number(route.query.page) || 1))
++const metrics = ref({})
++const work = ref({ items: [], hasMore: false })
++const loading = ref(false)
++const error = ref('')
++let requestId = 0
++const accessible = (items) => items.filter(([key]) => Object.hasOwn(metrics.value, key))
++const sections = computed(() => [['In the selected period', accessible(inPeriod)], ['Current workload', accessible(current)]].filter(([, items]) => items.length))
++
++function target(key) {
++  return { name: 'Dashboard', query: { ...route.query, work: key || undefined, page: undefined } }
+ }
+-
+-function cancel() {
+-  editing.value = false
+-  dashboardItems.data = copy(oldItems.value)
++function open(key) { router.push(target(key)) }
++function go(next) { router.push({ query: { ...route.query, page: next } }) }
++function applyPeriod(value) {
++  router.push({ query: { ...route.query, period: value.period, from: value.from_date, to: value.to_date, page: undefined } })
+ }
+-
+-const saveDashboard = createResource({
+-  url: 'frappe.client.set_value',
+-  method: 'POST',
+-  onSuccess: () => {
+-    dashboardItems.reload()
+-    editing.value = false
+-  },
+-})
+-
+-function save() {
+-  const dashboardItemsCopy = copy(dashboardItems.data)
+-
+-  dashboardItemsCopy.forEach((item: Record<string, unknown>) => {
+-    delete item.data
+-  })
+-
+-  saveDashboard.submit({
+-    doctype: 'CRM Dashboard',
+-    name: 'Manager Dashboard',
+-    fieldname: 'layout',
+-    value: JSON.stringify(dashboardItemsCopy),
+-  })
++async function load() {
++  if (canOpenSaved.value && route.query.view === 'saved') return
++  const currentRequest = ++requestId
++  loading.value = true
++  error.value = ''
++  try {
++    const method = entry.value ? 'get_worklist' : 'get_overview'
++    const params = entry.value ? { ...period.value, key: entry.value[0], page: page.value } : period.value
++    const result = await frappeRequest({ url: `cellphones_c360.api.operations.${method}`, method: 'GET', params })
++    if (currentRequest !== requestId) return
++    if (entry.value) work.value = result
++    else metrics.value = result.metrics
++  } catch (err) {
++    if (currentRequest === requestId) error.value = customerError(err, 'Unable to load dashboard.', __)
++  } finally {
++    if (currentRequest === requestId) loading.value = false
++  }
+ }
+ 
+-function resetToDefault() {
+-  createResource({
+-    url: 'crm.api.dashboard.reset_to_default',
+-    auto: true,
+-    onSuccess: () => {
+-      dashboardItems.reload()
+-      editing.value = false
+-    },
+-  })
++function nativeLink(name) {
++  if (work.value.doctype === 'CRM Lead') return { name: 'Lead', params: { leadId: name } }
++  if (work.value.doctype === 'CRM Deal') return { name: 'Deal', params: { dealId: name } }
++  if (work.value.doctype === 'Social Conversation') return { name: 'SocialInbox', query: { conversation: name } }
++  return null
+ }
+-
+-usePageMeta(() => {
+-  return { title: __('CRM Dashboard'), icon: brand.favicon }
+-})
++function deskLink(name) { return `/app/${work.value.doctype.toLowerCase().replaceAll(' ', '-')}/${encodeURIComponent(name)}` }
++function title(row) { return row.title || row.subject || row.display_name || row.name }
++function rowDetail(row) {
++  const value = row.total_amount ?? row.expected_deal_value
++  return [row.status || row.order_status || row.ticket_status || row.processing_status,
++    value != null ? `${row.currency || 'VND'} ${reportValue(value)}` : null,
++    row.unread_count > 0 ? __('{0} unread', [row.unread_count]) : null,
++    formatDateTime(row.paid_at || row.due_date || row.last_inbound_at || row.received_at || row.created_date || row.creation),
++  ].filter(Boolean).join(' · ')
++}
++watch(() => route.fullPath, load, { immediate: true })
+ </script>
+diff --git a/frontend/src/router.js b/frontend/src/router.js
+index 44dfe32..e919687 100644
+--- a/frontend/src/router.js
++++ b/frontend/src/router.js
+@@ -231,9 +231,9 @@ router.beforeEach(async (to, from, next) => {
+ 
+   // Department users do not load the native sales views or default Leads route.
+   const departmentPages = {
+-    'C360 Customer Service': ['CustomerAfterSales', 'Customer360', 'Customer360Detail', 'CustomerOrders', 'CustomerAnalytics', 'SocialInbox', 'Loyalty'],
+-    'C360 Operations': ['CustomerOrders', 'Customer360', 'Customer360Detail', 'CustomerAfterSales', 'CustomerAnalytics'],
+-    'C360 Marketing': ['CustomerAnalytics', 'Customer360', 'Customer360Detail'],
++    'C360 Customer Service': ['CustomerAfterSales', 'Dashboard', 'Customer360', 'Customer360Detail', 'CustomerOrders', 'CustomerAnalytics', 'SocialInbox', 'Loyalty'],
++    'C360 Operations': ['CustomerOrders', 'Dashboard', 'Customer360', 'Customer360Detail', 'CustomerAfterSales', 'CustomerAnalytics'],
++    'C360 Marketing': ['CustomerAnalytics', 'Dashboard', 'Customer360', 'Customer360Detail'],
+   }
+   const departmentRoutes = isLoggedIn && isCrmUser() && departmentPages[getUserRole()]
+   if (departmentRoutes) {

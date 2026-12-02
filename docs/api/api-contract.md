@@ -7,6 +7,8 @@
 
 ## 1. Mục đích và phạm vi
 
+Các endpoint Dashboard và Customer Analytics của bản tích hợp được mô tả trong [API báo cáo](reporting-api.md).
+
 Thống nhất giao tiếp giữa giao diện Frappe CRM và backend Frappe/Custom App. Ưu tiên sử dụng chức năng và API gốc cho nghiệp vụ CRM tiêu chuẩn; chỉ mở rộng khi cần nghiệp vụ Customer 360 của nhóm. Không yêu cầu xây dựng lại frontend hoặc hệ thống đăng nhập độc lập.
 
 Contract 1.0 ngày 17/11/2026 là tài liệu đề xuất theo kiến trúc frontend cũ. Các endpoint đề xuất trong v1.0 không mặc nhiên tồn tại. Phiên bản này mô tả các API đã xác định trong luồng tích hợp hiện tại và giữ các yêu cầu nghiệp vụ chưa hoàn tất ở trạng thái cần rà soát. Phân công triển khai và thay đổi contract cần nhóm thống nhất qua commit/PR.

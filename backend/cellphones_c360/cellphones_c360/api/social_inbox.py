@@ -86,12 +86,18 @@ def _summaries(rows):
     return [_summary(row, accounts) for row in rows]
 
 
-def _list(page, manager, *, customer=None, status=None, assigned_to=None, search=None, channel=None):
+def conversation_scope(manager):
     table = frappe.qb.DocType(CONVERSATION)
-    query = frappe.qb.from_(table).select(*(table[field] for field in SUMMARY_FIELDS))
     assigned = Coalesce(table.assigned_to, "")
+    query = frappe.qb.from_(table)
     if not manager:
         query = query.where(assigned.isin(["", frappe.session.user]))
+    return table, assigned, query
+
+
+def _list(page, manager, *, customer=None, status=None, assigned_to=None, search=None, channel=None):
+    table, assigned, query = conversation_scope(manager)
+    query = query.select(*(table[field] for field in SUMMARY_FIELDS))
     if assigned_to:
         query = query.where(assigned == ("" if assigned_to == "unassigned" else assigned_to))
     if customer:

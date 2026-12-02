@@ -6,7 +6,6 @@ import frappe
 from frappe.model import get_permitted_fields
 from frappe.utils import cint, get_datetime, now_datetime
 
-from cellphones_c360.api.orders import is_confirmed_purchase
 from cellphones_c360.api.segments import ONLINE, ORDER_FIELDS, SEGMENTS, summarize_many
 
 PERIODS = {"all": None, "7d": 7, "30d": 30, "90d": 90}
@@ -53,12 +52,33 @@ def _amount(value):
     return Decimal(str(value)) if value is not None else None
 
 
+def receipt_filters(start, end):
+    return _window("paid_at", start, end) + [
+        ("order_status", "=", "Completed"), ("payment_status", "=", "Paid"), ("paid_at", "is", "set"),
+    ]
+
+
+def receipt_value(rows):
+    value = Decimal(0)
+    complete = True
+    for row in rows:
+        if row.total_amount is None:
+            complete = False
+        else:
+            value += _amount(row.total_amount)
+    return value if complete else None
+
+
 def _orders(start, end):
     fields = ["order_date", "order_status", "total_amount", "customer"]
     if not _readable("Customer Order", fields):
         return None, None
 
     statuses, trend, customers = Counter(), Counter(), Counter()
+    by_date, by_channel = Counter(), Counter()
+    channel_access = _readable("Customer Order", ["sales_channel"])
+    if channel_access:
+        fields.append("sales_channel")
     valid = amounts = 0
     value = Decimal(0)
     for row in _rows("Customer Order", fields, _window("order_date", start, end)):
@@ -74,28 +94,27 @@ def _orders(start, end):
         if amount is not None:
             value += amount
             amounts += 1
+            by_date[str(row.order_date)[:10]] += amount
+            by_channel[row.get("sales_channel") or "Unspecified"] += amount
 
     income = None
     payment_fields = ["order_status", "payment_status", "total_amount", "paid_at"]
-    if _readable("Customer Order", payment_fields):
-        income = sum((
-            _amount(row.total_amount) or Decimal(0)
-            for row in _rows(
-                "Customer Order", payment_fields,
-                _window("paid_at", start, end) + [("order_status", "=", "Completed"), ("payment_status", "=", "Paid")],
-            )
-            if is_confirmed_purchase(row)
-        ), Decimal(0))
+    receipts_readable = _readable("Customer Order", payment_fields)
+    if receipts_readable:
+        income = receipt_value(_rows("Customer Order", payment_fields, receipt_filters(start, end)))
     return {
         "total": sum(statuses.values()),
         "completed": statuses["Completed"],
         "cancelled": statuses["Cancelled"],
         "validValue": value if valid == amounts else None,
         "confirmedReceipts": income,
+        "receiptsReadable": receipts_readable,
         "averageValue": value / valid if valid and valid == amounts else None,
         "repeatCustomers": sum(count >= 2 for count in customers.values()),
         "byStatus": _counts(statuses),
         "trend": _counts(trend, chronological=True),
+        "valueTrend": _counts(by_date, chronological=True) if valid == amounts else None,
+        "valueByChannel": _counts(by_channel) if channel_access and valid == amounts else None,
     }, customers
 
 
@@ -162,7 +181,8 @@ def _customers(start, end, order_counts):
         return None
 
     sources, types, channels, segment_counts = Counter(), Counter(), Counter(), Counter()
-    total = new = buyers = 0
+    total = new = buyers = confirmed_buyers = 0
+    growth = Counter()
     identity_fields = ["phone_number", "email"]
     can_review_identities = _readable("C360 Customer", identity_fields)
     filters = _window("creation", None, end) + [("merged_into", "is", "not set")]
@@ -172,12 +192,15 @@ def _customers(start, end, order_counts):
         classifications = summarize_many(batch, as_of=(end - timedelta(days=1)).date())
         for row in batch:
             total += 1
-            segment_counts.update(classifications[row.name]["segments"])
+            classification = classifications[row.name]
+            segment_counts.update(classification["segments"])
+            confirmed_buyers += bool(classification["rfm"] and classification["rfm"]["frequency"])
             if order_counts is not None:
                 count = order_counts[row.name]
                 buyers += count >= 1
             if not start or get_datetime(row.creation) >= start:
                 new += 1
+                growth[str(row.creation)[:7]] += 1
                 _group(sources, row.source_channel)
                 _group(types, row.customer_type)
                 channels["Online" if row.source_channel in ONLINE else "Offline" if row.source_channel == "Store" else "Unspecified"] += 1
@@ -209,6 +232,10 @@ def _customers(start, end, order_counts):
         "segments": _counts(Counter({SEGMENTS[key]: value for key, value in segment_counts.items()})),
         "pendingIdentityReviews": needs_review,
         "duplicateCustomers": duplicate_customers,
+        "confirmedBuyers": confirmed_buyers if _readable("Customer Order", ORDER_FIELDS) else None,
+        "repeatRate": segment_counts["returning"] / confirmed_buyers if confirmed_buyers else None,
+        "growth": _counts(growth, chronological=True),
+        "withoutContact": sum(not (row.email or row.phone_number) for row in rows) if can_review_identities else None,
     }
 
 
@@ -282,13 +309,15 @@ def _tickets(start, end):
     if not _readable("Customer Support Ticket", fields):
         return None
 
-    statuses, types, trend = Counter(), Counter(), Counter()
+    statuses, types, trend, complaints = Counter(), Counter(), Counter(), Counter()
     durations = hours = 0
     for row in _rows("Customer Support Ticket", fields, _window("created_date", start, end)):
         _group(statuses, row.ticket_status)
         _group(types, row.ticket_type)
         opened = get_datetime(row.created_date)
         trend[opened.date().isoformat()] += 1
+        if row.ticket_type == "Complaint":
+            complaints[opened.date().isoformat()] += 1
         if row.ticket_status in {"Resolved", "Closed"} and row.resolved_date:
             closed = get_datetime(row.resolved_date)
             if opened <= closed:
@@ -305,6 +334,7 @@ def _tickets(start, end):
         "byStatus": _counts(statuses),
         "byType": _counts(types),
         "trend": _counts(trend, chronological=True),
+        "complaintTrend": _counts(complaints, chronological=True),
     }
 
 
@@ -339,8 +369,7 @@ def _activities(start, end):
     return sorted(activities, key=lambda item: item["date"], reverse=True)[:10]
 
 
-@frappe.whitelist(methods=["GET"])
-def get_analytics_overview(period="all", activities=0, from_date=None, to_date=None):
+def window(period, from_date=None, to_date=None):
     if from_date or to_date:
         try:
             first = date.fromisoformat(from_date or "")
@@ -353,6 +382,12 @@ def get_analytics_overview(period="all", activities=0, from_date=None, to_date=N
             frappe.throw("Khoảng ngày không hợp lệ.", frappe.ValidationError)
     else:
         start, end = _preset_window(period)
+    return start, end
+
+
+@frappe.whitelist(methods=["GET"])
+def get_analytics_overview(period="all", activities=0, from_date=None, to_date=None):
+    start, end = window(period, from_date, to_date)
     orders, customers_with_orders = _orders(start, end)
     leads, lead_names = _leads(start, end)
     result = {
