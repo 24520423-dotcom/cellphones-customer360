@@ -5191,3 +5191,1780 @@ index f2a0bd0..6d5e7b9 100644
 -- 
 2.47.3
 
+
+From 998be5ddfb877f663664575317c0b807645297ce Mon Sep 17 00:00:00 2001
+From: 24520423-dotcom <24520423@gm.uit.edu.vn>
+Date: Sun, 29 Nov 2026 10:09:56 +0000
+Subject: [PATCH] feat: separate CellphoneS branding from the CRM account menu
+
+---
+ .../src/assets/cellphones-horizontal.webp     | Bin 0 -> 3536 bytes
+ frontend/src/components/BrandLogo.vue         |  36 +++++++++--
+ .../src/components/Layouts/AppSidebar.vue     |   2 +
+ frontend/src/components/UserDropdown.vue      |  59 +++++++-----------
+ 4 files changed, 56 insertions(+), 41 deletions(-)
+ create mode 100644 frontend/src/assets/cellphones-horizontal.webp
+
+diff --git a/frontend/src/assets/cellphones-horizontal.webp b/frontend/src/assets/cellphones-horizontal.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..268a2fd1253d700e92da3948a9db2275bd4e9efb
+GIT binary patch
+literal 3536
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/frontend/src/components/BrandLogo.vue b/frontend/src/components/BrandLogo.vue
+index 66efe15..250de92 100644
+--- a/frontend/src/components/BrandLogo.vue
++++ b/frontend/src/components/BrandLogo.vue
+@@ -1,12 +1,38 @@
+ <template>
+-  <div v-if="brand?.logo">
+-    <img :src="brand.logo" class="h-full w-auto max-w-full object-contain" />
++  <div
++    class="mb-1 flex shrink-0 flex-col items-center border-b border-outline-gray-1 py-3"
++  >
++    <img
++      v-if="isCollapsed"
++      :src="brandMark"
++      alt="CellphoneS Customer 360"
++      width="28"
++      height="28"
++      class="size-7 rounded-4 object-contain"
++    />
++    <template v-else>
++      <img
++        :src="wordmark"
++        alt="CellphoneS"
++        width="442"
++        height="120"
++        class="h-auto w-full max-w-[9.5rem] rounded-4 object-contain"
++      />
++      <span
++        class="mt-1.5 whitespace-nowrap text-[10px] font-semibold leading-4 tracking-[0.16em] text-ink-gray-7"
++      >
++        CUSTOMER 360
++      </span>
++    </template>
+   </div>
+-  <CRMLogo v-else class="size-8 shrink-0 rounded-4" />
+ </template>
+
+ <script setup>
+-import CRMLogo from '@/components/Icons/CRMLogo.vue'
++import wordmark from '@/assets/cellphones-horizontal.webp'
+
+-const brand = defineModel({ type: Object, default: () => ({}) })
++const brandMark = '/assets/cellphones_c360/branding/cellphones-brand.png'
++
++defineProps({
++  isCollapsed: { type: Boolean, default: false },
++})
+ </script>
+diff --git a/frontend/src/components/Layouts/AppSidebar.vue b/frontend/src/components/Layouts/AppSidebar.vue
+index 73116be..57d7f7f 100644
+--- a/frontend/src/components/Layouts/AppSidebar.vue
++++ b/frontend/src/components/Layouts/AppSidebar.vue
+@@ -16,6 +16,7 @@
+       class="border-r border-outline-gray-1"
+     >
+       <div class="flex h-full flex-col p-2">
++        <BrandLogo :isCollapsed="isCollapsed" />
+         <UserDropdown :isCollapsed="isCollapsed" />
+
+         <!-- overflow-y-auto forces overflow-x to clip too, which would slice the
+@@ -198,6 +199,7 @@ import EmailIcon from '@/components/Icons/EmailIcon.vue'
+ import CollapsibleSection from '@/components/CollapsibleSection.vue'
+ import Icon from '@/components/Icon.vue'
+ import PinIcon from '@/components/Icons/PinIcon.vue'
++import BrandLogo from '@/components/BrandLogo.vue'
+ import UserDropdown from '@/components/UserDropdown.vue'
+ import { getNavigationItems } from '@/utils/navigation'
+ import ContactsIcon from '@/components/Icons/ContactsIcon.vue'
+diff --git a/frontend/src/components/UserDropdown.vue b/frontend/src/components/UserDropdown.vue
+index 032911e..ead60b5 100644
+--- a/frontend/src/components/UserDropdown.vue
++++ b/frontend/src/components/UserDropdown.vue
+@@ -2,51 +2,38 @@
+   <Dropdown :options="dropdownItems" v-bind="$attrs">
+     <template #default="{ open }">
+       <button
+-        class="flex h-12 items-center rounded-5 py-2 duration-300 ease-in-out"
+-        :class="
+-          isCollapsed
+-            ? 'w-auto px-0'
+-            : open
+-              ? 'w-full px-2 bg-surface-elevation-3 shadow-sm'
+-              : 'w-full px-2 hover:bg-surface-gray-2'
+-        "
++        type="button"
++        class="flex h-10 w-full items-center rounded-5"
++        :class="[
++          isCollapsed ? 'justify-center' : 'gap-2 px-2',
++          open
++            ? 'bg-surface-elevation-3 shadow-sm'
++            : 'hover:bg-surface-gray-2',
++        ]"
++        :aria-label="user.full_name || __('Account')"
+       >
+-        <BrandLogo v-model="brand" class="h-8 max-w-16 flex-shrink-0" />
+-        <div
+-          class="flex flex-1 flex-col text-left duration-300 ease-in-out truncate"
+-          :class="
+-            isCollapsed
+-              ? 'ml-0 w-0 overflow-hidden opacity-0'
+-              : 'ml-2 w-auto opacity-100'
+-          "
+-        >
+-          <div class="text-base-medium leading-none text-ink-gray-9 truncate">
+-            {{ __(brand.name || 'CRM') }}
+-          </div>
+-          <div class="mt-1 text-sm leading-none text-ink-gray-7 truncate">
+-            {{ user.full_name }}
+-          </div>
+-        </div>
+-        <div
+-          class="duration-300 ease-in-out"
+-          :class="
+-            isCollapsed
+-              ? 'ml-0 w-0 overflow-hidden opacity-0'
+-              : 'ml-2 w-auto opacity-100'
+-          "
+-        >
++        <Avatar
++          :label="user.full_name || __('Account')"
++          :image="user.user_image"
++          aria-hidden="true"
++        />
++        <template v-if="!isCollapsed">
+           <span
+-            class="lucide-chevron-down size-4 text-ink-gray-5"
++            class="flex-1 truncate text-left text-base-medium text-ink-gray-9"
++          >
++            {{ user.full_name || __('Account') }}
++          </span>
++          <span
++            class="lucide-chevron-down size-4 shrink-0 text-ink-gray-5"
+             aria-hidden="true"
+           />
+-        </div>
++        </template>
+       </button>
+     </template>
+   </Dropdown>
+ </template>
+
+ <script setup>
+-import BrandLogo from '@/components/BrandLogo.vue'
+ import FrappeCloudIcon from '@/components/Icons/FrappeCloudIcon.vue'
+ import AppsIcon from '@/components/Icons/AppsIcon.vue'
+ import { sessionStore } from '@/stores/session'
+@@ -58,7 +45,7 @@ import { confirmLoginToFrappeCloud } from '@/composables/frappecloud'
+ import { useCloudSettings } from '@/composables/cloudSettings'
+ import CreditCardIcon from '~icons/lucide/credit-card'
+ import { spriteIcon } from '@/utils/spriteIcon'
+-import { createResource, Dropdown } from 'frappe-ui'
++import { Avatar, createResource, Dropdown } from 'frappe-ui'
+ import { computed, h, markRaw, watch } from 'vue'
+
+ defineProps({
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: CellphoneS CRM <crm@localhost>
+Date: Sun, 29 Nov 2026 15:52:28 +0000
+Subject: [PATCH] feat: add native Loyalty management and profile views
+
+diff --git a/frontend/src/components/Layouts/AppSidebar.vue b/frontend/src/components/Layouts/AppSidebar.vue
+index 57d7f7f..245d1b8 100644
+--- a/frontend/src/components/Layouts/AppSidebar.vue
++++ b/frontend/src/components/Layouts/AppSidebar.vue
+@@ -281,6 +281,12 @@ const staffAccess = createC360Resource({
+   auto: true,
+ })
+
++const loyaltyAccess = createC360Resource({
++  url: 'cellphones_c360.api.loyalty.get_access',
++  method: 'GET',
++  auto: true,
++})
++
+ const analyticsAccess = createC360Resource({
+   url: 'cellphones_c360.api.analytics.get_access',
+   method: 'GET',
+@@ -341,6 +347,12 @@ const allViews = computed(() => {
+         key: 'CustomerAnalytics',
+         to: { name: 'CustomerAnalytics' },
+       }] : []),
++      ...(loyaltyAccess.data?.canRead ? [{
++        label: 'Loyalty',
++        icon: 'lucide-gift',
++        key: 'Loyalty',
++        to: { name: 'Loyalty' },
++      }] : []),
+     ],
+   })
+
+diff --git a/frontend/src/components/Loyalty/CustomerLoyalty.vue b/frontend/src/components/Loyalty/CustomerLoyalty.vue
+new file mode 100755
+index 0000000..8702c77
+--- /dev/null
++++ b/frontend/src/components/Loyalty/CustomerLoyalty.vue
+@@ -0,0 +1,81 @@
++<template>
++  <p v-if="loading" role="status">{{ __('Loading Loyalty…') }}</p>
++  <div v-else-if="error" role="alert" class="text-ink-red-5">
++    {{ error }} <Button @click="load">{{ __('Retry') }}</Button>
++  </div>
++  <div v-else-if="loyalty" class="space-y-4">
++    <div class="flex flex-wrap items-center justify-between gap-2">
++      <h3 class="text-lg font-semibold">{{ __('Loyalty') }}</h3>
++      <Button v-if="loyalty.can_redeem" variant="solid" theme="red" @click="openRedeem = true">{{ __('Redeem Points') }}</Button>
++    </div>
++    <dl class="grid grid-cols-2 gap-3 rounded-lg border border-outline-gray-2 p-4 md:grid-cols-3">
++      <div v-for="[label, value] in metrics" :key="label">
++        <dt class="text-sm text-ink-gray-6">{{ __(label) }}</dt>
++        <dd class="font-medium">{{ value }}</dd>
++      </div>
++    </dl>
++    <section class="space-y-2 rounded-lg border border-outline-gray-2 p-4">
++      <h4 class="font-semibold">{{ __('Membership Progress') }}</h4>
++      <template v-if="loyalty.progress.next_tier">
++        <p class="text-sm">
++          {{ __(loyalty.progress.current_tier) }} → {{ __(loyalty.progress.next_tier) }} ·
++          {{ formatVND(loyalty.progress.total_spending) }} / {{ formatVND(loyalty.progress.next_threshold) }}
++        </p>
++        <progress class="w-full accent-[#D70018]" :value="Number(loyalty.progress.progress)" max="100" :aria-label="__('Progress to next tier')" />
++        <p class="text-sm text-ink-gray-6">{{ __('{0} to the next tier', [formatVND(loyalty.progress.remaining)]) }}</p>
++      </template>
++      <p v-else class="text-sm">{{ __('Platinum is the highest membership tier.') }}</p>
++    </section>
++    <section class="space-y-2">
++      <h4 class="font-semibold">{{ __('Recent Loyalty Transactions') }}</h4>
++      <LoyaltyRecords kind="transactions" :rows="loyalty.transactions" :show-customer="false" />
++    </section>
++    <section v-if="canSeeVouchers" class="space-y-2">
++      <h4 class="font-semibold">{{ __('Customer Vouchers') }}</h4>
++      <LoyaltyRecords kind="vouchers" :rows="loyalty.vouchers" :show-customer="false" />
++    </section>
++  </div>
++  <RedeemPointsDialog v-if="loyalty?.can_redeem || openRedeem" v-model="openRedeem" :customer="customer" @redeemed="load" />
++</template>
++
++<script setup>
++import { computed, ref, watch } from 'vue'
++import { Button } from 'frappe-ui'
++import { formatDateTime, formatVND } from '@/components/Customer360/format'
++import { loyaltyError, loyaltyRequest, points } from './api'
++import LoyaltyRecords from './LoyaltyRecords.vue'
++import RedeemPointsDialog from './RedeemPointsDialog.vue'
++
++const props = defineProps({ customer: { type: String, required: true } })
++const loyalty = ref(null)
++const loading = ref(false)
++const error = ref('')
++const openRedeem = ref(false)
++const canSeeVouchers = computed(() => loyalty.value.can_view_vouchers)
++let generation = 0
++
++const metrics = computed(() => [
++  ['Membership Tier', __(loyalty.value.membership_tier)],
++  ['Available Points', points(loyalty.value.loyalty_points)],
++  ['Total Points Earned', points(loyalty.value.loyalty_points_earned)],
++  ['Total Points Redeemed', points(loyalty.value.loyalty_points_redeemed)],
++  ['Total Eligible Spending', formatVND(loyalty.value.loyalty_total_spending ?? 0)],
++  ['Last Loyalty Update', formatDateTime(loyalty.value.loyalty_last_updated)],
++])
++
++async function load() {
++  const current = ++generation
++  loading.value = true
++  error.value = ''
++  try {
++    const result = await loyaltyRequest('get_customer_loyalty', { customer_id: props.customer })
++    if (current === generation) loyalty.value = result
++  } catch (err) {
++    if (current === generation) error.value = loyaltyError(err, 'Unable to load Loyalty.', __)
++  } finally {
++    if (current === generation) loading.value = false
++  }
++}
++
++watch(() => props.customer, load, { immediate: true })
++</script>
+diff --git a/frontend/src/components/Loyalty/LoyaltyAnalytics.vue b/frontend/src/components/Loyalty/LoyaltyAnalytics.vue
+new file mode 100755
+index 0000000..cfee083
+--- /dev/null
++++ b/frontend/src/components/Loyalty/LoyaltyAnalytics.vue
+@@ -0,0 +1,80 @@
++<template>
++  <section class="space-y-3 rounded-lg border border-outline-gray-2 p-4">
++    <h2 class="text-lg font-semibold">{{ __('Loyalty Analytics') }}</h2>
++    <form class="flex flex-wrap items-end gap-3" @submit.prevent="load">
++      <FormControl v-model="fromDate" type="date" :label="__('From Date')" />
++      <FormControl v-model="toDate" type="date" :label="__('To Date')" />
++      <Button type="submit" :loading="loading">{{ __('Apply') }}</Button>
++    </form>
++    <p v-if="loading" role="status">{{ __('Loading analytics…') }}</p>
++    <p v-else-if="error" role="alert" class="text-ink-red-5">{{ error }}</p>
++    <template v-else-if="result">
++      <h3 class="font-semibold">{{ __('Snapshot as of {0}', [formatDateTime(result.as_of)]) }}</h3>
++      <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
++        <div v-for="[key, label] in snapshotCards" :key="key" class="rounded-lg bg-surface-gray-2 p-3">
++          <dt class="text-sm text-ink-gray-6">{{ __(label) }}</dt>
++          <dd class="font-semibold">{{ points(result.snapshot[key]) }}</dd>
++        </div>
++      </dl>
++      <div class="grid gap-4 xl:grid-cols-2">
++        <ChartCard class="min-h-52">
++          <BarChart :title="__('Members by Tier')" :data="tierData" x="label" :y="['count']" :series-config="{ count: { color: '#D70018', showDataLabels: true } }" />
++        </ChartCard>
++        <div class="space-y-3 rounded-lg border border-outline-gray-2 p-4">
++          <h3 class="font-semibold">{{ __('Activity in Selected Period') }}</h3>
++          <dl class="grid grid-cols-2 gap-2 text-sm">
++            <div v-for="[key, label] in periodCards" :key="key">
++              <dt class="text-ink-gray-6">{{ __(label) }}</dt>
++              <dd class="font-semibold">{{ points(result.period[key]) }}</dd>
++            </div>
++          </dl>
++          <h4 class="font-medium">{{ __('Most Redeemed Rewards') }}</h4>
++          <ul v-if="result.period.top_rewards.length" class="space-y-1 text-sm">
++            <li v-for="reward in result.period.top_rewards" :key="reward.reward">
++              {{ reward.reward_name }} · {{ points(reward.redemptions) }}
++            </li>
++          </ul>
++          <p v-else class="text-sm text-ink-gray-6">{{ __('No redemptions in this period.') }}</p>
++        </div>
++      </div>
++    </template>
++  </section>
++</template>
++
++<script setup>
++import { computed, ref, watch } from 'vue'
++import { Button, FormControl } from 'frappe-ui'
++import { BarChart, ChartCard } from 'frappe-ui/charts'
++import { formatDateTime } from '@/components/Customer360/format'
++import { loyaltyError, loyaltyRequest, points, tiers } from './api'
++
++const props = defineProps({ revision: { type: Number, default: 0 } })
++const fromDate = ref('')
++const toDate = ref('')
++const result = ref(null)
++const loading = ref(false)
++const error = ref('')
++const snapshotCards = [
++  ['earned_points', 'Total Points Earned'], ['redeemed_points', 'Total Points Redeemed'],
++  ['available_points', 'Available Points'], ['active_vouchers', 'Active Vouchers'], ['expired_vouchers', 'Expired Vouchers'],
++]
++const periodCards = [['earned_points', 'Points Earned'], ['redeemed_points', 'Points Redeemed'], ['redemption_count', 'Redemptions']]
++const tierData = computed(() => tiers.map((tier) => ({ label: __(tier), count: Number(result.value?.snapshot.tiers[tier] ?? 0) })))
++let request = 0
++
++async function load() {
++  const id = ++request
++  loading.value = true
++  error.value = ''
++  try {
++    const data = await loyaltyRequest('get_analytics', { from_date: fromDate.value, to_date: toDate.value })
++    if (id === request) result.value = data
++  } catch (err) {
++    if (id === request) error.value = loyaltyError(err, 'Unable to load Loyalty analytics.', __)
++  } finally {
++    if (id === request) loading.value = false
++  }
++}
++
++watch(() => props.revision, load, { immediate: true })
++</script>
+diff --git a/frontend/src/components/Loyalty/LoyaltyRecords.vue b/frontend/src/components/Loyalty/LoyaltyRecords.vue
+new file mode 100755
+index 0000000..9eb5a32
+--- /dev/null
++++ b/frontend/src/components/Loyalty/LoyaltyRecords.vue
+@@ -0,0 +1,95 @@
++<template>
++  <LoyaltyTable :rows="rows" :columns="columns">
++    <template #customer="{ row }">
++      <RouterLink :to="{ name: 'Customer360Detail', params: { customerId: row.customer } }" class="font-medium underline">
++        {{ row.customer }}
++      </RouterLink>
++    </template>
++    <template #points="{ row }">
++      <span class="tabular-nums" :class="row.transaction_type === 'Earn' ? 'text-ink-green-3' : 'text-ink-red-5'">
++        {{ signedPoints(row.points) }}
++      </span>
++    </template>
++    <template #reference="{ row }">
++      <a v-if="row.reference_order" :href="'/app/customer-order/' + encodeURIComponent(row.reference_order)" class="underline">
++        {{ row.reference_order }}
++      </a>
++      <Button v-else-if="row.reference_voucher" variant="ghost" @click="openVoucher(row.reference_voucher)">
++        {{ row.reference_voucher }}
++      </Button>
++      <span v-else>—</span>
++    </template>
++    <template #voucher_code="{ row }">
++      <Button variant="ghost" @click="openVoucher(row.name)">{{ row.voucher_code }}</Button>
++    </template>
++    <template #status="{ row }">
++      <Badge :label="__(row.status)" :theme="row.status === 'Active' ? 'green' : 'gray'" />
++    </template>
++  </LoyaltyTable>
++  <Dialog v-model:open="showVoucher" :title="__('Voucher Details')" size="lg">
++    <p v-if="loading" role="status">{{ __('Loading voucher…') }}</p>
++    <p v-else-if="error" role="alert" class="text-ink-red-5">{{ error }}</p>
++    <div v-else-if="voucher" class="space-y-4">
++      <p class="break-all font-mono text-lg">{{ voucher.voucher_code }}</p>
++      <LoyaltyVoucherDetails :voucher="voucher" />
++    </div>
++  </Dialog>
++</template>
++
++<script setup>
++import { Badge, Button, Dialog } from 'frappe-ui'
++import { computed, ref } from 'vue'
++import { formatDateTime, formatVND } from '@/components/Customer360/format'
++import LoyaltyTable from './LoyaltyTable.vue'
++import LoyaltyVoucherDetails from './LoyaltyVoucherDetails.vue'
++import { loyaltyError, loyaltyRequest, points, signedPoints } from './api'
++
++const props = defineProps({
++  kind: { type: String, required: true },
++  rows: { type: Array, required: true },
++  showCustomer: { type: Boolean, default: true },
++})
++const transactionColumns = [
++  { key: 'name', label: 'Transaction ID' },
++  { key: 'customer', label: 'Customer' },
++  { key: 'transaction_type', label: 'Type', format: (value) => __(value) },
++  { key: 'reference', label: 'Order or Voucher' },
++  { key: 'points', label: 'Points' },
++  { key: 'balance_before', label: 'Balance Before', format: points },
++  { key: 'balance_after', label: 'Balance After', format: points },
++  { key: 'eligible_amount', label: 'Eligible Amount', format: formatVND },
++  { key: 'transaction_date', label: 'Transaction Date', format: formatDateTime },
++  { key: 'performed_by', label: 'Performed By' },
++]
++const voucherColumns = [
++  { key: 'voucher_code', label: 'Voucher Code' },
++  { key: 'customer', label: 'Customer' },
++  { key: 'reward_name', label: 'Reward Name' },
++  { key: 'points_used', label: 'Points Used', format: points },
++  { key: 'discount_value', label: 'Discount Value', format: formatVND },
++  { key: 'issued_at', label: 'Issued At', format: formatDateTime },
++  { key: 'expires_at', label: 'Expires At', format: formatDateTime },
++  { key: 'status', label: 'Status' },
++  { key: 'issued_by', label: 'Issued By' },
++]
++const columns = computed(() => (props.kind === 'vouchers' ? voucherColumns : transactionColumns)
++  .filter(({ key }) => props.showCustomer || key !== 'customer'))
++const showVoucher = ref(false)
++const voucher = ref(null)
++const loading = ref(false)
++const error = ref('')
++
++async function openVoucher(name) {
++  showVoucher.value = true
++  voucher.value = null
++  loading.value = true
++  error.value = ''
++  try {
++    voucher.value = await loyaltyRequest('get_loyalty_voucher_detail', { voucher: name })
++  } catch (err) {
++    error.value = loyaltyError(err, 'Unable to load the voucher.', __)
++  } finally {
++    loading.value = false
++  }
++}
++</script>
+diff --git a/frontend/src/components/Loyalty/LoyaltySettings.vue b/frontend/src/components/Loyalty/LoyaltySettings.vue
+new file mode 100755
+index 0000000..7b14800
+--- /dev/null
++++ b/frontend/src/components/Loyalty/LoyaltySettings.vue
+@@ -0,0 +1,66 @@
++<template>
++  <p v-if="busy && !form" role="status">{{ __('Loading settings…') }}</p>
++  <p v-if="error" role="alert" class="mb-3 text-sm text-ink-red-5">{{ error }}</p>
++  <Button v-if="error && !form" @click="load">{{ __('Retry') }}</Button>
++  <form v-if="form" class="grid max-w-2xl gap-3 sm:grid-cols-2" @submit.prevent="save">
++    <FormControl v-model="form.enable_loyalty" type="checkbox" class="sm:col-span-2" :label="__('Enable Loyalty')" />
++    <FormControl v-for="[key, label, min] in fields" :key="key" v-model="form[key]" type="number" :min="min" step="0.01" :label="__(label)" required />
++    <p class="text-sm text-ink-gray-6 sm:col-span-2">{{ __('Tier thresholds apply the next time a member earns points.') }}</p>
++    <div><Button type="submit" variant="solid" theme="red" :loading="busy">{{ __('Save Settings') }}</Button></div>
++  </form>
++</template>
++
++<script setup>
++import { onMounted, ref } from 'vue'
++import { Button, FormControl, toast } from 'frappe-ui'
++import { loyaltyError, loyaltyRequest } from './api'
++
++const fields = [
++  ['spending_per_point', 'Spending per Point (VNĐ)', 0.01],
++  ['silver_threshold', 'Silver Threshold (VNĐ)', 0],
++  ['gold_threshold', 'Gold Threshold (VNĐ)', 0],
++  ['platinum_threshold', 'Platinum Threshold (VNĐ)', 0],
++]
++const form = ref(null)
++const busy = ref(false)
++const error = ref('')
++let modified = ''
++
++function setForm({ modified: version, ...values }) {
++  form.value = values
++  modified = version
++}
++
++async function load() {
++  busy.value = true
++  error.value = ''
++  try {
++    setForm(await loyaltyRequest('get_loyalty_settings'))
++  } catch (err) {
++    error.value = loyaltyError(err, 'Unable to load Loyalty settings.', __)
++  } finally {
++    busy.value = false
++  }
++}
++
++async function save() {
++  if (busy.value) return
++  const { silver_threshold: silver, gold_threshold: gold, platinum_threshold: platinum } = form.value
++  if (!(0 <= Number(silver) && Number(silver) < Number(gold) && Number(gold) < Number(platinum))) {
++    error.value = __('Tier thresholds must be non-negative and increase from Silver to Platinum.')
++    return
++  }
++  busy.value = true
++  error.value = ''
++  try {
++    setForm(await loyaltyRequest('update_loyalty_settings', { values: form.value, modified }, 'POST'))
++    toast.success(__('Loyalty settings saved'))
++  } catch (err) {
++    error.value = loyaltyError(err, 'Unable to save Loyalty settings.', __)
++  } finally {
++    busy.value = false
++  }
++}
++
++onMounted(load)
++</script>
+diff --git a/frontend/src/components/Loyalty/LoyaltyTable.vue b/frontend/src/components/Loyalty/LoyaltyTable.vue
+new file mode 100755
+index 0000000..0c62042
+--- /dev/null
++++ b/frontend/src/components/Loyalty/LoyaltyTable.vue
+@@ -0,0 +1,30 @@
++<template>
++  <div class="overflow-x-auto rounded-lg border border-outline-gray-2">
++    <table class="w-full text-left text-sm">
++      <thead class="bg-surface-gray-2 text-ink-gray-7">
++        <tr>
++          <th v-for="{ key, label } in columns" :key="key" scope="col" class="whitespace-nowrap px-3 py-2">
++            {{ __(label) }}
++          </th>
++        </tr>
++      </thead>
++      <tbody>
++        <tr v-for="row in rows" :key="row.name" class="border-t border-outline-gray-2">
++          <td v-for="{ key, format } in columns" :key="key" class="px-3 py-2 align-middle">
++            <slot :name="key" :row="row">{{ format ? format(row[key], row) : row[key] || '—' }}</slot>
++          </td>
++        </tr>
++        <tr v-if="!rows.length">
++          <td :colspan="columns.length" class="p-4 text-ink-gray-6">{{ __('No records found.') }}</td>
++        </tr>
++      </tbody>
++    </table>
++  </div>
++</template>
++
++<script setup>
++defineProps({
++  columns: { type: Array, required: true },
++  rows: { type: Array, required: true },
++})
++</script>
+diff --git a/frontend/src/components/Loyalty/LoyaltyVoucherDetails.vue b/frontend/src/components/Loyalty/LoyaltyVoucherDetails.vue
+new file mode 100755
+index 0000000..a329c69
+--- /dev/null
++++ b/frontend/src/components/Loyalty/LoyaltyVoucherDetails.vue
+@@ -0,0 +1,40 @@
++<template>
++  <dl class="grid grid-cols-2 gap-3 text-sm">
++    <div v-for="[label, value] in details" :key="label">
++      <dt class="text-ink-gray-6">{{ __(label) }}</dt>
++      <dd class="font-medium">{{ value }}</dd>
++    </div>
++  </dl>
++  <Button class="mt-4" @click="copyCode">{{ __('Copy Voucher Code') }}</Button>
++  <p v-if="copyError" role="alert" class="mt-2 text-sm">{{ __('Select the code above to copy it manually.') }}</p>
++</template>
++
++<script setup>
++import { computed, ref } from 'vue'
++import { Button, toast } from 'frappe-ui'
++import { formatDateTime, formatVND } from '@/components/Customer360/format'
++import { points } from './api'
++
++const props = defineProps({ voucher: { type: Object, required: true } })
++const copyError = ref(false)
++const details = computed(() => [
++  ['Reward', props.voucher.reward_name],
++  ['Discount Value', formatVND(props.voucher.discount_value)],
++  ['Points Used', points(props.voucher.points_used)],
++  ['Remaining Points at Redemption', points(props.voucher.balance_after)],
++  ['Issued At', formatDateTime(props.voucher.issued_at)],
++  ['Expires At', formatDateTime(props.voucher.expires_at)],
++  ['Status', __(props.voucher.status)],
++  ['Issued By', props.voucher.issued_by],
++])
++
++async function copyCode() {
++  copyError.value = false
++  try {
++    await navigator.clipboard.writeText(props.voucher.voucher_code)
++    toast.success(__('Voucher code copied'))
++  } catch {
++    copyError.value = true
++  }
++}
++</script>
+diff --git a/frontend/src/components/Loyalty/RedeemPointsDialog.vue b/frontend/src/components/Loyalty/RedeemPointsDialog.vue
+new file mode 100755
+index 0000000..5ae8e6a
+--- /dev/null
++++ b/frontend/src/components/Loyalty/RedeemPointsDialog.vue
+@@ -0,0 +1,252 @@
++<template>
++  <Dialog v-model:open="open" :title="__('Redeem Points')" size="2xl">
++    <div class="space-y-4">
++      <p v-if="error" role="alert" class="text-sm text-ink-red-5">{{ error }}</p>
++      <p v-if="busy" role="status" class="text-sm text-ink-gray-6">{{ __('Processing…') }}</p>
++      <template v-if="step === 'customer'">
++        <Link
++          v-model="customerId"
++          :label="__('Select Customer')"
++          doctype="C360 Customer"
++          :filters="{ customer_status: 'Active', merged_into: ['is', 'not set'] }"
++          :disabled="!!customer || busy"
++        />
++        <Button :disabled="!customerId || busy" @click="loadIdentity">{{ __('Continue') }}</Button>
++      </template>
++      <form v-else-if="step === 'verify'" class="space-y-4" @submit.prevent="verifyIdentity">
++        <div>
++          <h3 class="font-semibold">{{ identity.customer_name }} ({{ identity.name }})</h3>
++          <p class="text-sm text-ink-gray-6">{{ [identity.phone_number, identity.email].filter(Boolean).join(' · ') }}</p>
++        </div>
++        <FormControl v-model="verified" type="checkbox" :label="__('I checked this customer’s identity using our internal procedure.')" />
++        <Button type="submit" variant="solid" :disabled="!verified || busy">{{ __('Verify Customer') }}</Button>
++      </form>
++      <template v-else-if="step === 'rewards' && rewards">
++        <p class="text-sm">
++          {{ rewards.customer_name }} · {{ __(rewards.membership_tier) }} · {{ __('Available Points') }} {{ points(rewards.available_points) }}
++        </p>
++        <ul v-if="rewards.items.length" class="space-y-2">
++          <li v-for="item in rewards.items" :key="item.name" class="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-outline-gray-2 p-3">
++            <div class="space-y-1">
++              <p class="font-medium">{{ item.reward_name }}</p>
++              <p class="text-sm">{{ formatVND(item.discount_value) }} · {{ __('{0} points', [points(item.required_points)]) }} · {{ __('{0} days', [item.validity_days]) }}</p>
++              <p class="text-sm text-ink-gray-6">{{ conditions(item) }}</p>
++              <p v-if="item.description" class="text-sm">{{ item.description }}</p>
++              <p v-if="item.reason" class="text-sm text-ink-red-5">{{ item.reason }}</p>
++            </div>
++            <Button :disabled="!item.eligible || busy" @click="choose(item)">{{ __('Select Reward') }}</Button>
++          </li>
++        </ul>
++        <p v-else>{{ __('No rewards are available.') }}</p>
++        <div class="flex justify-end gap-2">
++          <Button :disabled="busy || rewards.page <= 1" @click="loadRewards(rewards.page - 1)">{{ __('Previous') }}</Button>
++          <Button :disabled="busy || !rewards.has_more" @click="loadRewards(rewards.page + 1)">{{ __('Next') }}</Button>
++        </div>
++      </template>
++      <form v-else-if="step === 'confirm'" class="space-y-4" @submit.prevent="submit">
++        <h3 class="font-semibold">{{ selected.reward_name }}</h3>
++        <dl class="grid grid-cols-2 gap-3 text-sm">
++          <div v-for="[label, value] in confirmation" :key="label">
++            <dt class="text-ink-gray-6">{{ __(label) }}</dt>
++            <dd>{{ value }}</dd>
++          </div>
++        </dl>
++        <p class="text-sm">{{ conditions(selected) }}</p>
++        <p v-if="selected.description" class="text-sm">{{ selected.description }}</p>
++        <FormControl v-model="confirmed" type="checkbox" :label="__('The customer agrees to redeem this reward.')" />
++        <div class="flex justify-end gap-2">
++          <Button :disabled="busy" @click="step = 'rewards'">{{ __('Back') }}</Button>
++          <Button type="submit" variant="solid" theme="red" :disabled="busy || !confirmed">{{ __('Confirm Redemption') }}</Button>
++        </div>
++      </form>
++      <template v-else-if="step === 'pending'">
++        <p class="text-sm">{{ __('Check the result or send the same request again.') }}</p>
++        <p class="break-all font-mono text-sm">{{ pending?.request_id }}</p>
++        <div class="flex flex-wrap gap-2">
++          <Button :disabled="busy" @click="checkStatus">{{ __('Check Redemption Status') }}</Button>
++          <Button :disabled="busy" variant="solid" @click="retry">{{ __('Retry Same Request') }}</Button>
++        </div>
++      </template>
++      <Button v-else-if="step === 'rejected'" :disabled="busy" @click="reset">{{ __('Start Another Request') }}</Button>
++      <div v-else-if="step === 'result'" class="space-y-4">
++        <h3 class="font-semibold text-ink-green-3">{{ __('Redemption Successful') }}</h3>
++        <p class="break-all font-mono text-lg">{{ voucher.voucher_code }}</p>
++        <LoyaltyVoucherDetails :voucher="voucher" />
++        <div class="flex justify-end"><Button @click="open = false">{{ __('Close') }}</Button></div>
++      </div>
++    </div>
++  </Dialog>
++</template>
++
++<script setup>
++import { computed, ref, watch } from 'vue'
++import { Button, Dialog, FormControl } from 'frappe-ui'
++import Link from '@/components/Controls/Link.vue'
++import { formatDate, formatVND } from '@/components/Customer360/format'
++import { sessionStore } from '@/stores/session'
++import { loyaltyError, loyaltyRequest, points } from './api'
++import { pendingRedemption } from './redemptionStorage'
++import LoyaltyVoucherDetails from './LoyaltyVoucherDetails.vue'
++
++const props = defineProps({ customer: { type: String, default: '' } })
++const emit = defineEmits(['redeemed'])
++const open = defineModel({ type: Boolean })
++const storage = pendingRedemption(window.localStorage, sessionStore().user)
++const step = ref('customer')
++const customerId = ref('')
++const identity = ref(null)
++const verified = ref(false)
++const verification = ref(null)
++const rewards = ref(null)
++const selected = ref(null)
++const confirmed = ref(false)
++const pending = ref(null)
++const voucher = ref(null)
++const busy = ref(false)
++const error = ref('')
++
++const confirmation = computed(() => [
++  ['Customer', rewards.value.customer_name],
++  ['Available Points', points(rewards.value.available_points)],
++  ['Points Used', points(selected.value.required_points)],
++  ['Estimated Remaining Points', points(rewards.value.available_points - selected.value.required_points)],
++  ['Discount Value', formatVND(selected.value.discount_value)],
++  ['Validity', __('{0} days after issue', [selected.value.validity_days])],
++])
++
++function conditions(item) {
++  return [
++    __('Minimum tier {0}', [__(item.minimum_tier)]),
++    item.redemption_limit_per_customer ? __('Limit {0} per customer', [item.redemption_limit_per_customer]) : __('No redemption limit'),
++    item.valid_from ? __('From {0}', [formatDate(item.valid_from)]) : '',
++    item.valid_until ? __('Through {0}', [formatDate(item.valid_until)]) : '',
++  ].filter(Boolean).join(' · ')
++}
++
++function reset() {
++  step.value = 'customer'
++  customerId.value = props.customer
++  identity.value = null
++  verification.value = null
++  verified.value = false
++  confirmed.value = false
++  pending.value = null
++  error.value = ''
++  if (props.customer) loadIdentity()
++}
++
++watch(open, (shown) => {
++  if (!shown || busy.value) return
++  const saved = storage.read()
++  if (saved) {
++    pending.value = saved
++    step.value = 'pending'
++    checkStatus()
++  } else {
++    reset()
++  }
++})
++
++async function run(callback, fallback) {
++  if (busy.value) return
++  busy.value = true
++  error.value = ''
++  try {
++    await callback()
++  } catch (err) {
++    error.value = loyaltyError(err, fallback, __)
++  } finally {
++    busy.value = false
++  }
++}
++
++function loadIdentity() {
++  return run(async () => {
++    identity.value = await loyaltyRequest('get_customer_identity', { customer_id: customerId.value })
++    step.value = 'verify'
++  }, 'Unable to load the customer.')
++}
++
++function verifyIdentity() {
++  return run(async () => {
++    verification.value = await loyaltyRequest('verify_loyalty_customer', { customer: customerId.value, verified: verified.value }, 'POST')
++    rewards.value = await fetchRewards(1)
++    step.value = 'rewards'
++  }, 'Unable to verify the customer or load rewards.')
++}
++
++function fetchRewards(page) {
++  return loyaltyRequest('get_eligible_rewards', { request_id: verification.value.request_id, page })
++}
++
++function loadRewards(page) {
++  return run(async () => { rewards.value = await fetchRewards(page) }, 'Unable to load rewards.')
++}
++
++function choose(item) {
++  selected.value = item
++  confirmed.value = false
++  step.value = 'confirm'
++}
++
++function reject(message) {
++  storage.clear(pending.value.request_id)
++  step.value = 'rejected'
++  error.value = message
++}
++
++function finish(result) {
++  voucher.value = result.voucher
++  storage.clear(pending.value.request_id)
++  step.value = 'result'
++  emit('redeemed', result.voucher)
++}
++
++function submit() {
++  if (!confirmed.value || busy.value) return
++  const saved = storage.read()
++  if (saved) {
++    pending.value = saved
++    step.value = 'pending'
++    checkStatus()
++    return
++  }
++  const request = {
++    request_id: verification.value.request_id,
++    customer: customerId.value,
++    reward: selected.value.name,
++    fingerprint: selected.value.fingerprint,
++  }
++  try {
++    storage.save(request)
++  } catch {
++    error.value = __('The browser could not save the request for recovery. Enable local storage before redeeming.')
++    return
++  }
++  pending.value = request
++  step.value = 'pending'
++  retry()
++}
++
++function retry() {
++  return run(async () => {
++    const { fingerprint, ...request } = pending.value
++    const confirmation = await loyaltyRequest('confirm_redemption', { ...request, fingerprint, confirmed: true }, 'POST')
++    if (confirmation.status === 'Rejected') {
++      reject(confirmation.reason)
++      return
++    }
++    const result = await loyaltyRequest('redeem_reward', request, 'POST')
++    if (result.status === 'Processed') finish(result)
++    else reject(result.reason)
++  }, 'The result is unknown. Check the status or retry with the same request.')
++}
++
++function checkStatus() {
++  return run(async () => {
++    const result = await loyaltyRequest('get_redemption_status', { request_id: pending.value.request_id })
++    if (result.status === 'Processed') finish(result)
++    else if (result.status === 'Expired') reject(result.reason)
++  }, 'Unable to check the result. Keep this request and try again.')
++}
++</script>
+diff --git a/frontend/src/components/Loyalty/RewardDialog.vue b/frontend/src/components/Loyalty/RewardDialog.vue
+new file mode 100755
+index 0000000..588df35
+--- /dev/null
++++ b/frontend/src/components/Loyalty/RewardDialog.vue
+@@ -0,0 +1,82 @@
++<template>
++  <Dialog v-model:open="open" :title="reward ? __('Edit Reward') : __('Create Reward')" size="2xl">
++    <p v-if="busy && !form" role="status">{{ __('Loading reward…') }}</p>
++    <p v-if="error" role="alert" class="mb-3 text-sm text-ink-red-5">{{ error }}</p>
++    <form v-if="form" class="grid gap-3 sm:grid-cols-2" @submit.prevent="save">
++      <FormControl v-model="form.reward_name" :label="__('Reward Name')" required />
++      <FormControl v-model="form.minimum_tier" type="select" :label="__('Minimum Tier')" :options="tiers.map(tier => ({ label: __(tier), value: tier }))" />
++      <FormControl v-model="form.required_points" type="number" min="1" step="1" :label="__('Required Points')" required />
++      <FormControl v-model="form.discount_value" type="number" min="0.01" step="0.01" :label="__('Discount Value')" required />
++      <FormControl v-model="form.validity_days" type="number" min="1" max="36500" step="1" :label="__('Validity Days')" required />
++      <FormControl v-model="form.redemption_limit_per_customer" type="number" min="0" step="1" :label="__('Limit per Customer')" :description="__('Zero or empty means no limit.')" />
++      <FormControl v-model="form.valid_from" type="date" :label="__('Valid From')" />
++      <FormControl v-model="form.valid_until" type="date" :min="form.valid_from" :label="__('Valid Until')" />
++      <FormControl v-model="form.description" class="sm:col-span-2" type="textarea" :label="__('Description')" />
++      <FormControl v-model="form.is_active" type="checkbox" :label="__('Active')" />
++      <div class="flex justify-end sm:col-span-2">
++        <Button type="submit" theme="red" variant="solid" :loading="busy" :disabled="busy">{{ __('Save') }}</Button>
++      </div>
++    </form>
++  </Dialog>
++</template>
++
++<script setup>
++import { ref, watch } from 'vue'
++import { Button, Dialog, FormControl, toast } from 'frappe-ui'
++import { loyaltyError, loyaltyRequest, tiers } from './api'
++
++const props = defineProps({ reward: { type: String, default: '' } })
++const emit = defineEmits(['saved'])
++const open = defineModel({ type: Boolean })
++const form = ref(null)
++const busy = ref(false)
++const error = ref('')
++let modified = ''
++
++watch(open, async (shown) => {
++  if (!shown) return
++  error.value = ''
++  form.value = null
++  if (!props.reward) {
++    form.value = { reward_name: '', minimum_tier: 'Member', required_points: '', discount_value: '',
++      validity_days: '', valid_from: '', valid_until: '', redemption_limit_per_customer: null, description: '', is_active: 1 }
++    return
++  }
++  busy.value = true
++  try {
++    const { name, modified: version, ...values } = await loyaltyRequest('get_loyalty_reward', { reward: props.reward })
++    modified = version
++    form.value = values
++  } catch (err) {
++    error.value = loyaltyError(err, 'Unable to load the reward.', __)
++  } finally {
++    busy.value = false
++  }
++})
++
++async function save() {
++  if (busy.value) return
++  const values = {
++    ...form.value,
++    valid_from: form.value.valid_from || null,
++    valid_until: form.value.valid_until || null,
++    redemption_limit_per_customer: form.value.redemption_limit_per_customer || 0,
++  }
++  busy.value = true
++  error.value = ''
++  try {
++    if (props.reward) {
++      await loyaltyRequest('update_loyalty_reward', { reward: props.reward, values, modified }, 'POST')
++    } else {
++      await loyaltyRequest('create_loyalty_reward', { values }, 'POST')
++    }
++    toast.success(__('Reward saved'))
++    open.value = false
++    emit('saved')
++  } catch (err) {
++    error.value = loyaltyError(err, 'Unable to save the reward.', __)
++  } finally {
++    busy.value = false
++  }
++}
++</script>
+diff --git a/frontend/src/components/Loyalty/api.js b/frontend/src/components/Loyalty/api.js
+new file mode 100755
+index 0000000..9697ec8
+--- /dev/null
++++ b/frontend/src/components/Loyalty/api.js
+@@ -0,0 +1,21 @@
++import { frappeRequest } from 'frappe-ui'
++import { customerError } from '@/components/Customer360/errors'
++
++export function loyaltyRequest(method, params = {}, verb = 'GET') {
++  return frappeRequest({ url: 'cellphones_c360.api.loyalty.' + method, method: verb, params })
++}
++
++export function loyaltyError(error, fallback, translate) {
++  if (['ValidationError', 'MandatoryError', 'LinkValidationError', 'DataError'].includes(error?.exc_type)) {
++    const message = error.messages?.find((entry) => typeof entry === 'string')
++    if (message) return message
++  }
++  return customerError(error, fallback, translate)
++}
++
++export const tiers = ['Member', 'Silver', 'Gold', 'Platinum']
++export const tierThemes = { Member: 'gray', Silver: 'gray', Gold: 'orange', Platinum: 'blue' }
++
++const numbers = new Intl.NumberFormat('vi-VN')
++export const points = (value) => numbers.format(Number(value ?? 0))
++export const signedPoints = (value) => (value > 0 ? '+' : '') + points(value)
+diff --git a/frontend/src/components/Loyalty/redemptionStorage.js b/frontend/src/components/Loyalty/redemptionStorage.js
+new file mode 100755
+index 0000000..6570620
+--- /dev/null
++++ b/frontend/src/components/Loyalty/redemptionStorage.js
+@@ -0,0 +1,22 @@
++export function pendingRedemption(storage, user) {
++  const key = 'c360-loyalty-redemption:' + user
++  return {
++    read() {
++      try {
++        const value = JSON.parse(storage.getItem(key))
++        if (value && /^[a-f0-9]{48}$/.test(value.request_id) && value.customer && value.reward && value.fingerprint) {
++          return value
++        }
++      } catch {
++        return null
++      }
++      return null
++    },
++    save(value) {
++      storage.setItem(key, JSON.stringify(value))
++    },
++    clear(requestId) {
++      if (this.read()?.request_id === requestId) storage.removeItem(key)
++    },
++  }
++}
+diff --git a/frontend/src/pages/Customer360Detail.vue b/frontend/src/pages/Customer360Detail.vue
+index c5c253a..59c2fd0 100644
+--- a/frontend/src/pages/Customer360Detail.vue
++++ b/frontend/src/pages/Customer360Detail.vue
+@@ -71,6 +71,8 @@
+         </p>
+         <p class="mt-2 text-sm text-ink-gray-6">
+           {{ data.customer.name }}
++          <Badge v-if="data.customer.membership_tier" class="ml-2"
++            :theme="tierThemes[data.customer.membership_tier]" :label="__(data.customer.membership_tier)" />
+         </p>
+       </div>
+
+@@ -117,6 +119,8 @@
+         </dl>
+       </section>
+
++      <CustomerLoyalty v-if="activeTab === 'Loyalty'" :key="customerId" :customer="customerId" />
++
+       <!-- Overview -->
+       <div
+         v-if="activeTab === 'Overview'"
+@@ -358,6 +362,8 @@ import { ref, computed, nextTick, watch } from 'vue'
+ import { useRouter, RouterLink } from 'vue-router'
+ import { Badge, Button, call, frappeRequest } from 'frappe-ui'
+ import { formatDate, formatDateTime, formatVND as money, statusTheme } from '@/components/Customer360/format'
++import CustomerLoyalty from '@/components/Loyalty/CustomerLoyalty.vue'
++import { tierThemes } from '@/components/Loyalty/api'
+ import CustomerForm from '@/components/Customer360/CustomerForm.vue'
+ import DuplicateReview from '@/components/Customer360/DuplicateReview.vue'
+ import LinkCRMRecord from '@/components/Customer360/LinkCRMRecord.vue'
+@@ -401,6 +407,7 @@ const tabs = computed(() => [
+   ...(data.value?.can_read_sales ? ['Leads & Deals'] : []),
+   ...(data.value?.can_read_tickets ? ['After-sales'] : []),
+   'Timeline',
++  ...(data.value?.customer.membership_tier ? ['Loyalty'] : []),
+ ])
+
+ const activeTab = ref('Overview')
+diff --git a/frontend/src/pages/Loyalty.vue b/frontend/src/pages/Loyalty.vue
+new file mode 100644
+index 0000000..b940802
+--- /dev/null
++++ b/frontend/src/pages/Loyalty.vue
+@@ -0,0 +1,269 @@
++<template>
++  <main class="c360-page flex h-full min-h-0 flex-col overflow-auto bg-surface-base">
++    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-outline-gray-2 px-5 py-4">
++      <h1 class="text-xl font-semibold">{{ __('Loyalty Management') }}</h1>
++      <Button v-if="access?.canRedeem" variant="solid" theme="red" @click="redeemFor('')">{{ __('Redeem Points') }}</Button>
++    </header>
++    <div class="space-y-5 p-5">
++      <p v-if="!access && !accessError" role="status">{{ __('Loading Loyalty…') }}</p>
++      <p v-else-if="accessError" role="alert" class="text-ink-red-5">
++        {{ accessError }} <Button @click="initialize">{{ __('Retry') }}</Button>
++      </p>
++      <template v-else>
++        <p v-if="overviewError" role="alert" class="text-ink-red-5">
++          {{ overviewError }} <Button @click="loadOverview">{{ __('Retry') }}</Button>
++        </p>
++        <dl v-else-if="overview" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
++          <div v-for="[key, label] in kpis" :key="key" class="rounded-lg border border-outline-gray-2 p-4">
++            <dt class="text-sm text-ink-gray-6">{{ __(label) }}</dt>
++            <dd class="mt-2 text-xl font-semibold tabular-nums">{{ points(overview[key]) }}</dd>
++          </div>
++        </dl>
++        <p v-else role="status" class="text-sm">{{ __('Loading overview…') }}</p>
++
++        <div ref="tablist" role="tablist" :aria-label="__('Loyalty Management')" class="flex gap-3 overflow-x-auto border-b border-outline-gray-2">
++          <button v-for="[key, label] in tabs" :id="'loyalty-tab-' + key" :key="key" type="button" role="tab"
++            aria-controls="loyalty-management-panel" :aria-selected="tab === key" :tabindex="tab === key ? 0 : -1"
++            class="c360-tab shrink-0 border-b-2 border-transparent px-2 py-3 text-sm" @click="selectTab(key)"
++            @keydown="onTabKey($event, key)">
++            {{ __(label) }}
++          </button>
++        </div>
++        <div id="loyalty-management-panel" role="tabpanel" :aria-labelledby="'loyalty-tab-' + tab" class="space-y-4">
++          <LoyaltySettings v-if="tab === 'settings'" />
++          <template v-else>
++            <form class="flex flex-wrap items-end gap-2" @submit.prevent="applyFilters">
++              <FormControl v-model="filters.search" :label="__('Search')" type="search" />
++              <template v-if="tab === 'members'">
++                <FormControl v-model="filters.tier" :label="__('Membership Tier')" type="select" :options="options(tiers)" />
++                <FormControl v-model="filters.sort" :label="__('Sort')" type="select" :options="sortOptions" />
++              </template>
++              <template v-if="tab === 'transactions'">
++                <FormControl v-model="filters.customer" :label="__('Customer ID')" />
++                <FormControl v-model="filters.type" :label="__('Transaction Type')" type="select" :options="options(['Earn', 'Redeem'])" />
++                <FormControl v-model="filters.fromDate" :label="__('From Date')" type="date" />
++                <FormControl v-model="filters.toDate" :label="__('To Date')" type="date" />
++              </template>
++              <FormControl v-if="tab === 'vouchers'" v-model="filters.status" :label="__('Status')" type="select" :options="options(['Active', 'Expired'])" />
++              <FormControl v-if="tab === 'rewards'" v-model="filters.status" :label="__('Status')" type="select" :options="rewardStatuses" />
++              <Button type="submit" :loading="loading">{{ __('Apply') }}</Button>
++              <Button v-if="tab === 'rewards' && access.canManage" class="ml-auto" variant="solid" @click="editReward('')">{{ __('Create Reward') }}</Button>
++            </form>
++
++            <p v-if="loading" role="status">{{ __('Loading records…') }}</p>
++            <p v-else-if="error" role="alert" class="text-sm text-ink-red-5">
++              {{ error }} <Button @click="loadList">{{ __('Retry') }}</Button>
++            </p>
++            <template v-else-if="list">
++              <LoyaltyTable v-if="tab === 'members'" :rows="list.items" :columns="memberColumns">
++                <template #membership_tier="{ row }">
++                  <Badge :label="__(row.membership_tier)" :theme="tierThemes[row.membership_tier]" />
++                </template>
++                <template #actions="{ row }">
++                  <div class="flex flex-wrap gap-2">
++                    <RouterLink class="whitespace-nowrap text-sm underline" :to="{ name: 'Customer360Detail', params: { customerId: row.name } }">
++                      {{ __('View Customer 360') }}
++                    </RouterLink>
++                    <button v-if="access.canRedeem" type="button" class="whitespace-nowrap text-sm underline" @click="redeemFor(row.name)">{{ __('Redeem Points') }}</button>
++                  </div>
++                </template>
++              </LoyaltyTable>
++              <LoyaltyTable v-else-if="tab === 'rewards'" :rows="list.items" :columns="rewardColumns">
++                <template #is_active="{ row }">
++                  <Badge :label="row.is_active ? __('Active') : __('Inactive')" :theme="row.is_active ? 'green' : 'gray'" />
++                </template>
++                <template #actions="{ row }">
++                  <Button @click="editReward(row.name)">{{ __('Edit') }}</Button>
++                </template>
++              </LoyaltyTable>
++              <LoyaltyRecords v-else :kind="tab" :rows="list.items" />
++              <nav :aria-label="__('Loyalty pagination')" class="flex items-center justify-end gap-2">
++                <Button :disabled="page <= 1" @click="movePage(-1)">{{ __('Previous') }}</Button>
++                <span class="text-sm">{{ __('Page {0}', [page]) }}</span>
++                <Button :disabled="!list.has_more" @click="movePage(1)">{{ __('Next') }}</Button>
++              </nav>
++            </template>
++          </template>
++        </div>
++
++        <LoyaltyAnalytics :revision="analyticsRevision" />
++      </template>
++    </div>
++    <RewardDialog v-if="access?.canManage" v-model="showReward" :reward="currentReward" @saved="refresh" />
++    <RedeemPointsDialog v-if="access?.canRedeem" v-model="showRedeem" :customer="redeemCustomer" @redeemed="refresh" />
++  </main>
++</template>
++
++<script setup>
++import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
++import { Badge, Button, FormControl } from 'frappe-ui'
++import { formatDate, formatDateTime, formatVND } from '@/components/Customer360/format'
++import { loyaltyError, loyaltyRequest, points, tiers, tierThemes } from '@/components/Loyalty/api'
++import LoyaltyAnalytics from '@/components/Loyalty/LoyaltyAnalytics.vue'
++import LoyaltyRecords from '@/components/Loyalty/LoyaltyRecords.vue'
++import LoyaltySettings from '@/components/Loyalty/LoyaltySettings.vue'
++import LoyaltyTable from '@/components/Loyalty/LoyaltyTable.vue'
++import RedeemPointsDialog from '@/components/Loyalty/RedeemPointsDialog.vue'
++import RewardDialog from '@/components/Loyalty/RewardDialog.vue'
++
++const access = ref(null)
++const accessError = ref('')
++const tab = ref('members')
++const tablist = ref(null)
++const page = ref(1)
++const list = ref(null)
++const loading = ref(false)
++const error = ref('')
++const overview = ref(null)
++const overviewError = ref('')
++const showReward = ref(false)
++const currentReward = ref('')
++const showRedeem = ref(false)
++const redeemCustomer = ref('')
++const analyticsRevision = ref(0)
++const initialFilters = () => ({ search: '', customer: '', tier: '', sort: 'name', type: '', fromDate: '', toDate: '', status: '' })
++const filters = reactive(initialFilters())
++let applied = initialFilters()
++let listRequest = 0
++let overviewRequest = 0
++
++const kpis = [
++  ['total_members', 'Total Members'], ['available_points', 'Available Points'],
++  ['redeemed_points', 'Redeemed Points'], ['active_vouchers', 'Active Vouchers'],
++]
++const tabs = computed(() => [
++  ['members', 'Members'], ['transactions', 'Transactions'], ['rewards', 'Rewards'],
++  ...(access.value?.canRedeem ? [['vouchers', 'Vouchers']] : []),
++  ...(access.value?.canManage ? [['settings', 'Settings']] : []),
++])
++const memberColumns = [
++  { key: 'name', label: 'Customer ID' }, { key: 'customer_name', label: 'Customer Name' },
++  { key: 'phone_number', label: 'Phone' }, { key: 'membership_tier', label: 'Membership Tier' },
++  { key: 'loyalty_total_spending', label: 'Eligible Spending', format: (value) => formatVND(value ?? 0) },
++  { key: 'loyalty_points', label: 'Available Points', format: points },
++  { key: 'loyalty_points_redeemed', label: 'Redeemed Points', format: points },
++  { key: 'loyalty_last_updated', label: 'Last Updated', format: formatDateTime },
++  { key: 'actions', label: 'Actions' },
++]
++const rewardColumns = computed(() => [
++  { key: 'reward_name', label: 'Reward Name' }, { key: 'required_points', label: 'Required Points', format: points },
++  { key: 'discount_value', label: 'Discount Value', format: formatVND },
++  { key: 'validity_days', label: 'Validity Days' }, { key: 'minimum_tier', label: 'Minimum Tier', format: (value) => __(value) },
++  { key: 'valid_from', label: 'Valid From', format: formatDate },
++  { key: 'valid_until', label: 'Valid Until', format: formatDate },
++  { key: 'redemption_limit_per_customer', label: 'Limit per Customer', format: (value) => value || __('Unlimited') },
++  { key: 'is_active', label: 'Status' },
++  ...(access.value?.canManage ? [{ key: 'actions', label: 'Actions' }] : []),
++])
++const sortOptions = [
++  ['name', 'Customer Name'], ['points', 'Most Points'], ['spending', 'Highest Eligible Spending'], ['recent', 'Recently Updated'],
++].map(([value, label]) => ({ value, label: __(label) }))
++const rewardStatuses = [
++  { value: '', label: __('All') }, { value: '1', label: __('Active') }, { value: '0', label: __('Inactive') },
++]
++
++function options(values) {
++  return [{ value: '', label: __('All') }, ...values.map((value) => ({ value, label: __(value) }))]
++}
++
++async function initialize() {
++  accessError.value = ''
++  try {
++    const result = await loyaltyRequest('get_access')
++    if (result.canRead) {
++      access.value = result
++      refresh()
++    } else {
++      accessError.value = __('You do not have access to Loyalty.')
++    }
++  } catch (err) {
++    accessError.value = loyaltyError(err, 'Unable to load Loyalty.', __)
++  }
++}
++
++async function loadOverview() {
++  const request = ++overviewRequest
++  overviewError.value = ''
++  try {
++    const result = await loyaltyRequest('get_loyalty_overview')
++    if (request === overviewRequest) overview.value = result
++  } catch (err) {
++    if (request === overviewRequest) overviewError.value = loyaltyError(err, 'Unable to load the Loyalty overview.', __)
++  }
++}
++
++async function loadList() {
++  const request = ++listRequest
++  error.value = ''
++  if (tab.value === 'settings') return
++  const params = { page: page.value, search: applied.search }
++  if (tab.value === 'members') Object.assign(params, { tier: applied.tier, sort: applied.sort })
++  if (tab.value === 'transactions') Object.assign(params, { customer: applied.customer.trim(), transaction_type: applied.type, from_date: applied.fromDate, to_date: applied.toDate })
++  if (tab.value === 'rewards') params.active = applied.status
++  if (tab.value === 'vouchers') params.status = applied.status
++  loading.value = true
++  try {
++    const rows = await loyaltyRequest('get_loyalty_' + tab.value, params)
++    if (request === listRequest) list.value = rows
++  } catch (err) {
++    if (request === listRequest) error.value = loyaltyError(err, 'Unable to load these records.', __)
++  } finally {
++    if (request === listRequest) loading.value = false
++  }
++}
++
++function selectTab(key) {
++  if (tab.value === key) return
++  tab.value = key
++  list.value = null
++  Object.assign(filters, initialFilters())
++  applyFilters()
++}
++
++function onTabKey(event, key) {
++  const keys = tabs.value.map(([name]) => name)
++  const index = keys.indexOf(key)
++  const target = {
++    ArrowLeft: keys[(index + keys.length - 1) % keys.length], ArrowRight: keys[(index + 1) % keys.length],
++    Home: keys[0], End: keys.at(-1),
++  }[event.key]
++  if (!target) return
++  event.preventDefault()
++  selectTab(target)
++  nextTick(() => tablist.value?.querySelector('#loyalty-tab-' + target)?.focus())
++}
++
++function applyFilters() {
++  applied = { ...filters }
++  page.value = 1
++  loadList()
++}
++
++function movePage(step) {
++  page.value += step
++  loadList()
++}
++
++function editReward(name) {
++  currentReward.value = name
++  showReward.value = true
++}
++
++function redeemFor(name) {
++  redeemCustomer.value = name
++  showRedeem.value = true
++}
++
++function refresh() {
++  if (!access.value) return
++  loadOverview()
++  loadList()
++  analyticsRevision.value += 1
++}
++
++onMounted(() => {
++  initialize()
++  window.addEventListener('focus', refresh)
++})
++onUnmounted(() => window.removeEventListener('focus', refresh))
++</script>
+diff --git a/frontend/src/router.js b/frontend/src/router.js
+index e111063..a7ef1aa 100644
+--- a/frontend/src/router.js
++++ b/frontend/src/router.js
+@@ -1,3 +1,4 @@
++import { loyaltyRequest } from '@/components/Loyalty/api'
+ import { createRouter, createWebHistory } from 'vue-router'
+ import { call } from 'frappe-ui'
+ import { usersStore } from '@/stores/users'
+@@ -144,6 +145,11 @@ const routes = [
+     name: 'Customer360',
+     component: () => import('@/pages/Customer360.vue'),
+   },
++  {
++    path: '/loyalty',
++    name: 'Loyalty',
++    component: () => import('@/pages/Loyalty.vue'),
++  },
+   {
+     path: '/customer-analytics',
+     name: 'CustomerAnalytics',
+@@ -203,9 +209,18 @@ router.beforeEach(async (to, from, next) => {
+     }
+   }
+
++  if (to.name === 'Loyalty' && isLoggedIn && isCrmUser()) {
++    try {
++      const access = await loyaltyRequest('get_access')
++      if (!access.canRead) return next({ name: 'Customer360', replace: true })
++    } catch {
++      return next({ name: 'Customer360', replace: true })
++    }
++  }
++
+   // Department users do not load the native sales views or default Leads route.
+   const departmentPages = {
+-    'C360 Customer Service': ['CustomerAfterSales', 'Customer360', 'Customer360Detail', 'CustomerOrders', 'CustomerAnalytics'],
++    'C360 Customer Service': ['CustomerAfterSales', 'Customer360', 'Customer360Detail', 'CustomerOrders', 'CustomerAnalytics', 'Loyalty'],
+     'C360 Operations': ['CustomerOrders', 'Customer360', 'Customer360Detail', 'CustomerAfterSales', 'CustomerAnalytics'],
+     'C360 Marketing': ['CustomerAnalytics', 'Customer360', 'Customer360Detail'],
+   }
+diff --git a/frontend/tests/unit/loyaltyRedemptionStorage.test.js b/frontend/tests/unit/loyaltyRedemptionStorage.test.js
+new file mode 100644
+index 0000000..3ec6b7e
+--- /dev/null
++++ b/frontend/tests/unit/loyaltyRedemptionStorage.test.js
+@@ -0,0 +1,27 @@
++import { describe, expect, it } from 'vitest'
++import { pendingRedemption } from '@/components/Loyalty/redemptionStorage'
++
++const request = {
++  request_id: 'a'.repeat(48), customer: 'CUST-00001', reward: 'REWARD-1', fingerprint: 'b'.repeat(64),
++}
++
++describe('pending Loyalty redemption', () => {
++  it('recovers the same request and terms after a reload for the same account', () => {
++    localStorage.clear()
++    pendingRedemption(localStorage, 'staff@example.test').save(request)
++    expect(pendingRedemption(localStorage, 'staff@example.test').read()).toEqual(request)
++    expect(pendingRedemption(localStorage, 'other@example.test').read()).toBeNull()
++  })
++
++  it('clears only the completed request and ignores incomplete browser state', () => {
++    localStorage.clear()
++    const pending = pendingRedemption(localStorage, 'Administrator')
++    pending.save(request)
++    pending.clear('c'.repeat(48))
++    expect(pending.read()).toEqual(request)
++    pending.clear(request.request_id)
++    expect(pending.read()).toBeNull()
++    pending.save({ request_id: request.request_id })
++    expect(pending.read()).toBeNull()
++  })
++})
+
+
+From 96fa7bf2732a061c2c4f4bc4c141ed14950c815a Mon Sep 17 00:00:00 2001
+From: C360 Live Chat <c360-live-chat@example.test>
+Date: Wed, 2 Dec 2026 13:55:21 +0000
+Subject: [PATCH] feat: expose website and Messenger in native Inbox
+
+---
+ .../src/components/Layouts/AppSidebar.vue     |  4 +-
+ .../SocialInbox/ConversationActions.vue       | 10 +++--
+ .../SocialInbox/CustomerMessenger.vue         |  8 ++--
+ frontend/src/pages/Customer360Detail.vue      |  4 +-
+ frontend/src/pages/SocialInbox.vue            | 43 +++++++++++--------
+ 5 files changed, 41 insertions(+), 28 deletions(-)
+
+diff --git a/frontend/src/components/Layouts/AppSidebar.vue b/frontend/src/components/Layouts/AppSidebar.vue
+index d270e1f..4d0d246 100644
+--- a/frontend/src/components/Layouts/AppSidebar.vue
++++ b/frontend/src/components/Layouts/AppSidebar.vue
+@@ -330,8 +330,8 @@ const allViews = computed(() => {
+         to: { name: 'Customer360' },
+       },
+       ...(socialInboxAccess.data?.can_read ? [{
+-        label: 'Social Inbox',
+-        icon: 'lucide-messages-square',
++        label: 'Inbox',
++        icon: 'lucide-inbox',
+         key: 'SocialInbox',
+         to: { name: 'SocialInbox' },
+       }] : []),
+diff --git a/frontend/src/components/SocialInbox/ConversationActions.vue b/frontend/src/components/SocialInbox/ConversationActions.vue
+index 66f67ae..638c95b 100644
+--- a/frontend/src/components/SocialInbox/ConversationActions.vue
++++ b/frontend/src/components/SocialInbox/ConversationActions.vue
+@@ -23,7 +23,8 @@
+               </span>
+             </label>
+           </fieldset>
+-          <Checkbox v-model="verified" :label="__('I verified that this Messenger user matches the selected customer.')" />
++          <FormControl v-if="website" v-model="reason" type="textarea" :label="__('Verification reason')" :maxlength="1000" />
++          <Checkbox v-model="verified" :label="__('I verified that the requester matches the selected customer.')" />
+         </template>
+         <template v-else-if="action === 'lead'">
+           <FormControl v-model="firstName" :label="__('First name')" :required="true" :maxlength="100" />
+@@ -68,6 +69,8 @@ const customer = ref('')
+ const searchResult = ref([])
+ const searching = ref(false)
+ const verified = ref(false)
++const reason = ref('')
++const website = computed(() => props.conversation.channel === 'Website Live Chat')
+ const firstName = ref('')
+ const lastName = ref('')
+ const subject = ref('')
+@@ -77,7 +80,7 @@ const priority = ref('Medium')
+ const busy = ref(false)
+ const error = ref('')
+ const valid = computed(() => {
+-  if (props.action === 'link') return Boolean(customer.value && verified.value)
++  if (props.action === 'link') return Boolean(customer.value && verified.value && (!website.value || reason.value.trim()))
+   if (props.action === 'lead') return Boolean(firstName.value.trim())
+   return Boolean(subject.value.trim() && description.value.trim())
+ })
+@@ -87,6 +90,7 @@ watch(() => props.action, () => {
+   searchResult.value = []
+   customer.value = ''
+   verified.value = false
++  reason.value = ''
+   firstName.value = props.conversation.display_name || ''
+   lastName.value = ''
+   subject.value = ''
+@@ -126,7 +130,7 @@ async function submit() {
+   if (!valid.value || busy.value) return
+   const action = props.action
+   const actions = {
+-    link: ['link_customer', { customer: customer.value, verified: verified.value }],
++    link: ['link_customer', { customer: customer.value, verified: verified.value, verification_reason: reason.value.trim() }],
+     lead: ['create_lead', { first_name: firstName.value, last_name: lastName.value }],
+     ticket: ['create_support_ticket', {
+       subject: subject.value, description: description.value, ticket_type: category.value, priority: priority.value,
+diff --git a/frontend/src/components/SocialInbox/CustomerMessenger.vue b/frontend/src/components/SocialInbox/CustomerMessenger.vue
+index b3c6b3a..b751c64 100644
+--- a/frontend/src/components/SocialInbox/CustomerMessenger.vue
++++ b/frontend/src/components/SocialInbox/CustomerMessenger.vue
+@@ -4,8 +4,8 @@
+       {{ error }}
+       <Button :label="__('Retry')" @click="load(page)" />
+     </div>
+-    <p v-else-if="loading" class="text-sm text-ink-gray-5">{{ __('Loading Messenger interactions…') }}</p>
+-    <p v-else-if="!items.length" class="text-sm text-ink-gray-5">{{ __('No linked Messenger conversations.') }}</p>
++    <p v-else-if="loading" class="text-sm text-ink-gray-5">{{ __('Loading Inbox interactions…') }}</p>
++    <p v-else-if="!items.length" class="text-sm text-ink-gray-5">{{ __('No linked Inbox conversations.') }}</p>
+     <ul v-else class="divide-y divide-outline-gray-2 rounded-lg border border-outline-gray-2">
+       <li v-for="conversation in items" :key="conversation.name">
+         <RouterLink
+@@ -15,7 +15,7 @@
+           <Avatar size="sm" :label="conversationName(conversation, __)" />
+           <div class="min-w-0 flex-1">
+             <p class="truncate text-sm font-medium text-ink-gray-9">{{ conversationName(conversation, __) }}</p>
+-            <p class="truncate text-sm text-ink-gray-6">{{ conversation.last_message }}</p>
++            <p class="truncate text-sm text-ink-gray-6">{{ __(conversation.channel) }} · {{ conversation.last_message }}</p>
+           </div>
+           <Badge :label="__(conversation.status)" variant="subtle" />
+           <span class="text-xs text-ink-gray-5">{{ formatDateTime(conversation.last_message_at) }}</span>
+@@ -57,7 +57,7 @@ async function load(targetPage) {
+     items.value = result.items
+     more.value = result.has_more
+   } catch (err) {
+-    if (pending === request) error.value = customerError(err, 'Unable to load Messenger interactions.', __)
++    if (pending === request) error.value = customerError(err, 'Unable to load Inbox interactions.', __)
+   } finally {
+     if (pending === request) loading.value = false
+   }
+diff --git a/frontend/src/pages/Customer360Detail.vue b/frontend/src/pages/Customer360Detail.vue
+index f3125e9..d8f9b76 100644
+--- a/frontend/src/pages/Customer360Detail.vue
++++ b/frontend/src/pages/Customer360Detail.vue
+@@ -293,7 +293,7 @@
+       </div>
+
+       <CustomerMessenger
+-        v-if="activeTab === 'Messenger' && socialInboxAccess"
++        v-if="activeTab === 'Inbox' && socialInboxAccess"
+         :customer-id="customerId"
+       />
+
+@@ -412,7 +412,7 @@ const tabs = computed(() => [
+   ...(data.value?.can_read_orders ? ['Orders'] : []),
+   ...(data.value?.can_read_sales ? ['Leads & Deals'] : []),
+   ...(data.value?.can_read_tickets ? ['After-sales'] : []),
+-  ...(socialInboxAccess.value ? ['Messenger'] : []),
++  ...(socialInboxAccess.value ? ['Inbox'] : []),
+   'Timeline',
+ ])
+
+diff --git a/frontend/src/pages/SocialInbox.vue b/frontend/src/pages/SocialInbox.vue
+index d5b8b79..5df9928 100644
+--- a/frontend/src/pages/SocialInbox.vue
++++ b/frontend/src/pages/SocialInbox.vue
+@@ -1,7 +1,7 @@
+ <template>
+   <div class="flex h-full min-h-0 flex-col bg-surface-white">
+     <LayoutHeader>
+-      <template #left-header><h1 class="text-lg font-semibold text-ink-gray-9">{{ __('Social Inbox') }}</h1></template>
++      <template #left-header><h1 class="text-lg font-semibold text-ink-gray-9">{{ __('Inbox') }}</h1></template>
+       <template #right-header>
+         <Button icon-left="refresh-cw" :label="__('Refresh')" :loading="loadingList || loadingMessages" @click="refresh()" />
+       </template>
+@@ -23,7 +23,7 @@
+       >
+         <div class="space-y-2 border-b border-outline-gray-2 p-3">
+           <h2 class="text-base font-semibold text-ink-gray-9">{{ __('Conversations') }}</h2>
+-          <FormControl v-model="search" :aria-label="__('Search customers')" :placeholder="__('Search name or Messenger ID')" />
++          <FormControl v-model="search" :aria-label="__('Search customers')" :placeholder="__('Search name, phone or email')" />
+           <div class="grid grid-cols-2 gap-2">
+             <FormControl v-model="channel" type="select" :aria-label="__('Channel')" :options="channels" />
+             <FormControl v-model="statusFilter" type="select" :aria-label="__('Status')" :options="filterStatuses" />
+@@ -50,7 +50,7 @@
+                     <Badge v-if="item.unread_count" :label="String(item.unread_count)" variant="solid" />
+                   </div>
+                   <p class="truncate text-sm text-ink-gray-6">{{ item.last_message }}</p>
+-                  <p class="truncate text-xs text-ink-gray-5">{{ formatDateTime(item.last_message_at) }}</p>
++                  <p class="truncate text-xs text-ink-gray-5">{{ __(item.channel) }} · {{ formatDateTime(item.last_message_at) }}</p>
+                 </div>
+               </button>
+             </li>
+@@ -73,7 +73,7 @@
+             <Avatar size="md" :label="conversationName(conversation, __)" />
+             <div class="min-w-0 flex-1">
+               <h2 class="truncate text-sm font-semibold text-ink-gray-9">{{ conversationName(conversation, __) }}</h2>
+-              <p class="truncate text-xs text-ink-gray-6">{{ conversation.account_name }}</p>
++              <p class="truncate text-xs text-ink-gray-6">{{ __(conversation.channel) }} · {{ conversation.account_name }}</p>
+             </div>
+             <Badge :label="__(conversation.status)" variant="subtle" />
+             <Button class="xl:hidden" icon="panel-right" :aria-label="__('Customer Details')" @click="mobilePanel = 'details'" />
+@@ -97,7 +97,7 @@
+                 >
+                   <p v-if="message.content">{{ message.content }}</p>
+                   <p v-if="message.attachment_types">{{ __('Attachments') }} · {{ message.attachment_types }}</p>
+-                  <p v-if="!message.content && !message.attachment_types">{{ __('Unsupported Messenger message') }}</p>
++                  <p v-if="!message.content && !message.attachment_types">{{ __('Unsupported message') }}</p>
+                 </div>
+                 <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-gray-5">
+                   <span>{{ formatDateTime(message.sent_at) }}</span>
+@@ -111,11 +111,11 @@
+
+           <form class="space-y-2 border-t border-outline-gray-2 p-3" @submit.prevent="send">
+             <FormControl
+-              v-model="draft" type="textarea" :rows="2" :maxlength="2000" :disabled="!conversation.can_send || sending"
++              v-model="draft" type="textarea" :rows="2" :maxlength="website ? 1500 : 2000" :disabled="!conversation.can_send || sending"
+               :aria-label="__('Reply')" :placeholder="__('Write a reply…')"
+             />
+             <div class="flex items-center justify-between gap-3">
+-              <p v-if="!conversation.can_send" class="text-xs text-ink-gray-6">{{ __('Replies require an active Page and a customer message within the last 24 hours.') }}</p>
++              <p v-if="!conversation.can_send" class="text-xs text-ink-gray-6">{{ website ? __('Open this conversation and check that the website channel is active.') : __('Replies require an active Page and a customer message within the last 24 hours.') }}</p>
+               <Button class="ml-auto" type="submit" variant="solid" icon-left="send" :label="__('Send')" :loading="sending" :disabled="!conversation.can_send || !draft.trim()" />
+             </div>
+           </form>
+@@ -137,7 +137,11 @@
+             <Avatar :label="conversationName(conversation, __)" size="md" />
+             <div class="min-w-0 break-words text-sm">
+               <p class="font-medium text-ink-gray-9">{{ conversationName(conversation, __) }}</p>
+-              <p class="text-ink-gray-6">{{ conversation.channel }}</p>
++              <p class="text-ink-gray-6">{{ __(conversation.channel) }}</p>
++              <p v-if="conversation.contact_phone">{{ conversation.contact_phone }}</p>
++              <p v-if="conversation.contact_email">{{ conversation.contact_email }}</p>
++              <p v-if="conversation.interested_product">{{ conversation.interested_product }}</p>
++              <Badge v-if="conversation.identity_status === 'Needs Review'" :label="__('Needs Review')" variant="subtle" />
+             </div>
+           </div>
+           <Button v-if="conversation.can_fetch_profile" :label="__('Look up Messenger name')" :loading="changing" @click="change('refresh_profile')" />
+@@ -192,7 +196,7 @@ import { conversationName, socialRequest } from '@/components/SocialInbox/api'
+ const route = useRoute()
+ const router = useRouter()
+ const search = ref('')
+-const channel = ref('')
++const channel = ref(['Facebook Messenger', 'Website Live Chat'].includes(route.query.channel) ? route.query.channel : '')
+ const statusFilter = ref('')
+ const assigneeFilter = ref('')
+ const page = ref(1)
+@@ -215,9 +219,14 @@ const sending = ref(false)
+ const changing = ref(false)
+ const selected = computed(() => typeof route.query.conversation === 'string' ? route.query.conversation : '')
+ const options = values => values.map(value => ({ value, label: __(value) }))
+-const channels = [{ value: '', label: __('All channels') }, ...options(['Facebook Messenger'])]
+-const statuses = options(['Open', 'Pending', 'Resolved'])
+-const filterStatuses = [{ value: '', label: __('All statuses') }, ...statuses]
++const channels = [
++  { value: '', label: __('All Channels') },
++  { value: 'Facebook Messenger', label: __('Messenger') },
++  { value: 'Website Live Chat', label: __('Website') },
++]
++const website = computed(() => conversation.value?.channel === 'Website Live Chat')
++const statuses = computed(() => options(website.value ? ['New', 'Open', 'Resolved'] : ['Open', 'Pending', 'Resolved']))
++const filterStatuses = [{ value: '', label: __('All statuses') }, ...options(['New', 'Open', 'Pending', 'Resolved'])]
+ const assignees = computed(() => {
+   const people = new Map(employees.value.map(person => [person.name, person.full_name || person.name]))
+   const current = conversation.value?.assigned_to
+@@ -233,7 +242,7 @@ const assigneeFilters = computed(() => [
+   ...employees.value.map(person => ({ value: person.name, label: person.full_name || person.name })),
+ ])
+ const deliveryLabels = {
+-  Received: 'Received', Sending: 'Sending…', Sent: 'Sent to Messenger', Failed: 'Send failed',
++  Received: 'Received', Sending: 'Sending…', Sent: 'Sent', Failed: 'Send failed',
+   Unknown: 'Delivery unconfirmed',
+ }
+ let listRequest = 0
+@@ -270,7 +279,7 @@ function open(name) {
+   if (selected.value === name) {
+     loadConversation({ jump: true })
+   } else {
+-    router.replace({ query: { conversation: name } })
++    router.replace({ query: { conversation: name, channel: channel.value || undefined } })
+   }
+ }
+
+@@ -412,11 +421,11 @@ async function send() {
+     if (selected.value !== name) return
+     draftAttempt = null
+     if (result.delivery_status === 'Failed') {
+-      error.value = result.failure ? failureText(result.failure) : __('Messenger rejected this reply.')
++      error.value = result.failure ? failureText(result.failure) : __('This reply was rejected.')
+     } else {
+       draft.value = ''
+       if (result.delivery_status === 'Unknown' || result.delivery_status === 'Sending') {
+-        notice.value = result.failure ? failureText(result.failure) : __('Delivery is unconfirmed. Check Messenger before sending again.')
++        notice.value = result.failure ? failureText(result.failure) : __('Delivery is unconfirmed. Check the channel before sending again.')
+       }
+     }
+     await loadList()
+@@ -457,7 +466,7 @@ onMounted(async () => {
+     const access = await socialRequest('get_access', { include_employees: 1 })
+     employees.value = access.employees
+   } catch (err) {
+-    showError(err, 'Unable to load Social Inbox permissions.')
++    showError(err, 'Unable to load Inbox permissions.')
+   }
+ })
+ onUnmounted(() => {

@@ -1,0 +1,59 @@
+{
+ "doctype": "DocType",
+ "name": "Loyalty Settings",
+ "module": "Cellphones Customer 360",
+ "engine": "InnoDB",
+ "issingle": 1,
+ "allow_rename": 0,
+ "field_order": [
+  "enable_loyalty",
+  "spending_per_point",
+  "silver_threshold",
+  "gold_threshold",
+  "platinum_threshold"
+ ],
+ "fields": [
+  {
+   "fieldname": "enable_loyalty",
+   "label": "Enable Loyalty",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "spending_per_point",
+   "label": "Spending per Point",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "default": "10000"
+  },
+  {
+   "fieldname": "silver_threshold",
+   "label": "Silver Threshold",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "default": "5000000"
+  },
+  {
+   "fieldname": "gold_threshold",
+   "label": "Gold Threshold",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "default": "15000000"
+  },
+  {
+   "fieldname": "platinum_threshold",
+   "label": "Platinum Threshold",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "default": "30000000"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "track_changes": 1
+}

@@ -1,0 +1,178 @@
+import json
+from datetime import timedelta
+from unittest.mock import patch
+from uuid import uuid4
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+from frappe.utils import now_datetime
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
+
+from cellphones_c360.api import merge, messenger_webhook, social_inbox
+from cellphones_c360.permissions import MARKETING, SERVICE
+from cellphones_c360.social.messenger import CHANNEL, GraphError, digest, signature, store_inbound
+
+
+class TestMessenger(FrappeTestCase):
+    def setUp(self):
+        self.addCleanup(frappe.set_user, frappe.session.user)
+        frappe.set_user("Administrator")
+        self.key = uuid4().hex
+        page = str(uuid4().int)
+        self.psid = str(uuid4().int)
+        self.secret = uuid4().hex
+        self.verify = uuid4().hex
+        self.account = frappe.get_doc({
+            "doctype": "Social Account", "page_id": page,
+            "account_name": "[SIMULATION] Messenger test page",
+            "is_active": 1, "app_secret": self.secret, "verify_token": self.verify,
+            "access_token": uuid4().hex,
+        }).insert()
+        self.conversation = digest(self.account.name, self.psid)
+
+    def webhook(self, method, **kwargs):
+        request = Request(EnvironBuilder(method=method, **kwargs).get_environ())
+        old_request = getattr(frappe.local, "request", None)
+        frappe.local.request = request
+        try:
+            return messenger_webhook.facebook_webhook()
+        finally:
+            frappe.local.request = old_request
+
+    def incoming(self, key="one", *, when=None, text="[SIMULATION] Hello"):
+        store_inbound(self.account.name, self.psid, self.key + key, when or now_datetime(), {"text": text})
+
+    def employee(self, role):
+        return frappe.get_doc({
+            "doctype": "User", "email": f"c360-social-{uuid4().hex}@example.test",
+            "first_name": "Simulated employee", "user_type": "System User", "send_welcome_email": 0,
+            "roles": [{"role": role}],
+        }).insert().name
+
+    def test_webhook_verifies_and_deduplicates(self):
+        args = {"hub.mode": "subscribe", "hub.verify_token": self.verify, "hub.challenge": "001234"}
+        response = self.webhook("GET", query_string=args)
+        self.assertEqual((response.status_code, response.mimetype, response.get_data()), (200, "text/plain", b"001234"))
+        internal = {"X-C360-Hub-" + key[4:].replace("_", "-"): value for key, value in args.items()}
+        self.assertEqual(self.webhook("GET", headers=internal).get_data(), b"001234")
+        args["hub.verify_token"] = "incorrect"
+        self.assertEqual(self.webhook("GET", query_string=args).status_code, 403)
+
+        from time import time
+
+        page = self.account.name
+        event = {
+            "timestamp": int(time() * 1000),
+            "sender": {"id": self.psid}, "recipient": {"id": page},
+            "message": {"mid": self.key, "text": "[SIMULATION] Xin chào"},
+        }
+        body = json.dumps({
+            "object": "page",
+            "entry": [
+                {"id": page, "messaging": [event, event]},
+                {"id": str(uuid4().int), "messaging": [event]},
+                {"id": page, "messaging": [{**event, "message": {**event["message"], "is_echo": True}}]},
+            ],
+        }).encode()
+        callback = {"data": body, "content_type": "application/octet-stream"}
+        response = self.webhook("POST", headers={"X-Hub-Signature-256": signature("incorrect", body)}, **callback)
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(frappe.db.exists("Social Conversation", self.conversation))
+
+        for _ in range(2):
+            response = self.webhook("POST", headers={"X-Hub-Signature-256": signature(self.secret, body)}, **callback)
+            self.assertEqual(response.status_code, 200)
+        messages = social_inbox.get_messages(self.conversation)
+        self.assertEqual([row["content"] for row in messages["items"]], ["[SIMULATION] Xin chào"])
+        self.assertEqual(messages["conversation"]["unread_count"], 1)
+        self.assertIsNone(messages["conversation"]["customer"])
+        self.assertNotIn("app_secret", messages["conversation"])
+
+    def test_status_read_count_and_visibility(self):
+        agent = self.employee(SERVICE)
+        coworker = self.employee(SERVICE)
+        marketing = self.employee(MARKETING)
+        self.incoming()
+        frappe.set_user(agent)
+        self.assertIn(self.conversation, {row["name"] for row in social_inbox.get_conversations()["items"]})
+        social_inbox.assign_conversation(self.conversation, agent)
+        social_inbox.update_status(self.conversation, "Resolved")
+        through = social_inbox.get_messages(self.conversation)["conversation"]["received_count"]
+        frappe.set_user("Administrator")
+        self.incoming("two")
+        frappe.set_user(agent)
+        self.assertEqual(social_inbox.mark_as_read(self.conversation, through)["unread_count"], 1)
+        self.assertEqual(social_inbox.get_messages(self.conversation)["conversation"]["status"], "Open")
+        self.assertFalse(frappe.has_permission("Social Message", "read"))
+        self.assertFalse(frappe.has_permission("Social Conversation", "write"))
+        frappe.set_user(coworker)
+        self.assertNotIn(self.conversation, {row["name"] for row in social_inbox.get_conversations()["items"]})
+        with self.assertRaises(frappe.DoesNotExistError):
+            social_inbox.get_messages(self.conversation)
+        for user in (marketing, "Guest"):
+            frappe.set_user(user)
+            with self.assertRaises(frappe.PermissionError):
+                social_inbox.get_conversations()
+
+    def test_crm_records_use_verified_customer(self):
+        self.incoming()
+        customer = frappe.get_doc({"doctype": "C360 Customer", "customer_name": "[SIMULATION] Profile"}).insert()
+        with self.assertRaises(frappe.ValidationError):
+            social_inbox.link_customer(self.conversation, customer.name)
+        social_inbox.link_customer(self.conversation, customer.name, verified=True)
+        lead = social_inbox.create_lead(self.conversation, "Simulated", "Buyer")["name"]
+        self.assertEqual(social_inbox.create_lead(self.conversation, "Simulated")["name"], lead)
+        self.assertEqual(frappe.db.get_value("CRM Lead", lead, "source"), CHANNEL)
+        ticket = social_inbox.create_support_ticket(
+            self.conversation, "[SIMULATION] Support ticket", "Synthetic request", "Technical Support",
+        )["name"]
+        self.assertEqual(frappe.db.get_value("Customer Support Ticket", ticket, "customer"), customer.name)
+        self.assertIn(self.conversation, {
+            row["name"] for row in social_inbox.get_customer_interactions(customer.name)["items"]
+        })
+        self.assertIn(self.conversation, {
+            row["name"] for row in social_inbox.get_conversations(search="SIMULATION] Profile")["items"]
+        })
+
+    def test_verified_merge_moves_social_history(self):
+        self.incoming()
+        source, target = [
+            frappe.get_doc({"doctype": "C360 Customer", "customer_name": label}).insert()
+            for label in ("[SIMULATION] Duplicate", "[SIMULATION] Primary")
+        ]
+        social_inbox.link_customer(self.conversation, source.name, verified=True)
+        result = merge.merge_customers(
+            source=source.name, target=target.name, source_modified=str(source.modified),
+            target_modified=str(target.modified), selected={}, reason="Synthetic identity check", verified=True,
+        )
+        self.assertEqual(result["moved"]["Social Conversation"], 1)
+        self.assertFalse(social_inbox.get_customer_interactions(source.name)["items"])
+        self.assertEqual(social_inbox.get_customer_interactions(target.name)["items"][0]["name"], self.conversation)
+
+    def test_reply_window_and_idempotent_send(self):
+        self.incoming(when=now_datetime() - timedelta(hours=25))
+        with patch.object(social_inbox, "graph") as remote:
+            with self.assertRaises(frappe.ValidationError):
+                social_inbox.send_message(self.conversation, "[SIMULATION] Reply", str(uuid4()))
+            remote.assert_not_called()
+
+        self.incoming("current")
+        request_id = str(uuid4())
+        with patch.object(frappe.db, "commit"), patch.object(social_inbox, "graph") as remote:
+            remote.return_value = {"message_id": self.key + "-remote"}
+            first = social_inbox.send_message(self.conversation, "[SIMULATION] Reply", request_id)
+            replay = social_inbox.send_message(self.conversation, "[SIMULATION] Reply", request_id)
+            self.assertEqual(first, replay)
+            self.assertEqual(first["delivery_status"], "Sent")
+            self.assertEqual(remote.call_count, 1)
+            self.assertEqual(remote.call_args.kwargs["body"]["messaging_type"], "RESPONSE")
+
+            remote.side_effect = GraphError()
+            self.assertEqual(social_inbox.send_message(
+                self.conversation, "[SIMULATION] Rejected", str(uuid4()),
+            )["delivery_status"], "Failed")
+            remote.side_effect = GraphError(uncertain=True)
+            self.assertEqual(social_inbox.send_message(
+                self.conversation, "[SIMULATION] Timeout", str(uuid4()),
+            )["delivery_status"], "Unknown")

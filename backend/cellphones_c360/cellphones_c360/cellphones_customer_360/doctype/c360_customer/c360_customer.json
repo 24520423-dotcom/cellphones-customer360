@@ -23,7 +23,14 @@
   "merged_into",
   "merged_at",
   "merged_by",
-  "merge_reason"
+  "merge_reason",
+  "loyalty_section",
+  "loyalty_points",
+  "membership_tier",
+  "loyalty_total_spending",
+  "loyalty_points_earned",
+  "loyalty_points_redeemed",
+  "loyalty_last_updated"
  ],
  "fields": [
   {
@@ -145,12 +152,66 @@
    "fieldtype": "Small Text",
    "label": "Merge Reason",
    "read_only": 1
+  },
+  {
+   "fieldname": "loyalty_section",
+   "label": "Loyalty",
+   "fieldtype": "Section Break",
+   "permlevel": 2
+  },
+  {
+   "fieldname": "loyalty_points",
+   "label": "Available Points",
+   "fieldtype": "Int",
+   "default": "0",
+   "read_only": 1,
+   "permlevel": 2
+  },
+  {
+   "fieldname": "membership_tier",
+   "label": "Membership Tier",
+   "fieldtype": "Select",
+   "options": "Member\nSilver\nGold\nPlatinum",
+   "default": "Member",
+   "read_only": 1,
+   "permlevel": 2
+  },
+  {
+   "fieldname": "loyalty_total_spending",
+   "label": "Total Eligible Spending",
+   "fieldtype": "Currency",
+   "default": "0",
+   "read_only": 1,
+   "permlevel": 2
+  },
+  {
+   "fieldname": "loyalty_points_earned",
+   "label": "Total Points Earned",
+   "fieldtype": "Int",
+   "default": "0",
+   "read_only": 1,
+   "permlevel": 2
+  },
+  {
+   "fieldname": "loyalty_points_redeemed",
+   "label": "Total Points Redeemed",
+   "fieldtype": "Int",
+   "default": "0",
+   "read_only": 1,
+   "permlevel": 2
+  },
+  {
+   "fieldname": "loyalty_last_updated",
+   "label": "Last Loyalty Update",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "permlevel": 2
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-24 13:28:00.000000",
+ "modified": "2026-11-29 22:45:00.000000",
  "modified_by": "Administrator",
  "module": "CellphoneS Customer 360",
  "name": "C360 Customer",
@@ -217,6 +278,26 @@
   {
    "role": "C360 Customer Service",
    "permlevel": 1,
+   "read": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 2,
+   "read": 1
+  },
+  {
+   "role": "Sales Manager",
+   "permlevel": 2,
+   "read": 1
+  },
+  {
+   "role": "Sales User",
+   "permlevel": 2,
+   "read": 1
+  },
+  {
+   "role": "C360 Customer Service",
+   "permlevel": 2,
    "read": 1
   }
  ],

@@ -17,8 +17,13 @@ from hashlib import sha256
 import frappe
 from frappe import _
 
-from cellphones_c360.api.crm_links import create_linked_lead
+from cellphones_c360.api.access import get_scoped_document
+from cellphones_c360.api.crm_links import _create_linked_lead, visible_doc
 from cellphones_c360.api.intake import process_records
+from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer import (
+    customer_crm_links,
+    lock_customer_identity_writes,
+)
 
 SOURCE = "C360 Source Record"
 CUSTOMER = "C360 Customer"
@@ -33,10 +38,16 @@ def _deny():
     frappe.throw(_("Invalid consultation webhook authentication."), frappe.PermissionError)
 
 
+def _integration_user():
+    user = frappe.conf.get("c360_consultation_integration_user")
+    if not user or not frappe.db.get_value("User", user, "enabled") or ROLE not in frappe.get_roles(user):
+        _deny()
+    return user
+
+
 def _signed_json():
     secret = frappe.conf.get("c360_consultation_webhook_secret")
-    username = frappe.conf.get("c360_consultation_integration_user")
-    if not isinstance(secret, str) or len(secret) < 32 or not username:
+    if not isinstance(secret, str) or len(secret) < 32:
         _deny()
 
     request = frappe.request
@@ -56,11 +67,10 @@ def _signed_json():
     expected = base64.b64encode(
         hmac.new(secret.encode("utf-8"), timestamp.encode("ascii") + b"." + raw, sha256).digest()
     ).decode("ascii")
-    if not hmac.compare_digest(signature, expected):
+    if not signature.isascii() or not hmac.compare_digest(signature, expected):
         _deny()
 
-    if not frappe.db.get_value("User", username, "enabled") or ROLE not in frappe.get_roles(username):
-        _deny()
+    username = _integration_user()
 
     try:
         data = json.loads(raw)
@@ -88,6 +98,99 @@ def _require_fields():
                 frappe.throw(_("Missing CV11 Custom Field {0} in {1}.").format(field, doctype))
     if not frappe.get_meta(LEAD).has_field("custom_consultation_source"):
         frappe.throw(_("Missing CV11 unique Lead field custom_consultation_source."))
+
+
+def is_wordpress_consultation(record):
+    return (
+        record.source_channel == "Website"
+        and bool(SOURCE_PATTERN.fullmatch(record.source_record_id or ""))
+        and bool(record.get("custom_interested_product"))
+    )
+
+
+def validate_consultation_reference(doc, method=None):
+    reference = doc.get("custom_consultation_source") or None
+    previous = doc.get_doc_before_save()
+    old_reference = (previous.get("custom_consultation_source") or None) if previous else None
+    if reference != old_reference and not (doc.is_new() and doc.flags.c360_consultation_import):
+        frappe.throw(_("The consultation source is managed by Customer Intake."), frappe.PermissionError)
+
+
+def _ensure_lead(record):
+    """Use the stored consultation and the identity already accepted by Customer Intake."""
+    if not is_wordpress_consultation(record) or record.processing_status not in ("Created", "Linked") or not record.customer:
+        frappe.throw(_("A linked WordPress consultation is required."))
+
+    customer = get_scoped_document(CUSTOMER, record.customer, for_update=True)
+    if customer.get("merged_into"):
+        frappe.throw(_("Choose the current customer profile. This profile was merged."))
+    existing = frappe.db.get_value(LEAD, {"custom_consultation_source": record.name}, "name", for_update=True)
+    if existing:
+        if (LEAD, existing) not in customer_crm_links(customer):
+            frappe.throw(_("The existing consultation Lead is linked to a different customer."))
+        return existing, False
+
+    result = _create_linked_lead(customer.name, {
+        "first_name": record.customer_name,
+        "lead_name": record.customer_name,
+        "mobile_no": record.phone_number,
+        "email": record.email,
+        "source": "Website",
+        "status": "New",
+        "custom_interested_product": record.custom_interested_product,
+        "custom_consultation_note": record.custom_consultation_note,
+        "custom_marketing_consent": record.custom_marketing_consent,
+    }, consultation_source=record.name)
+    return result["name"], True
+
+
+def complete_reviewed_consultation(record):
+    """Resolve and retry callers must already have write access to the source and customer."""
+    previous = frappe.session.user
+    frappe.set_user(_integration_user())
+    try:
+        lead, created = _ensure_lead(record)
+    finally:
+        frappe.set_user(previous)
+    return {
+        "consultation_lead_status": "created" if created else "existing",
+        "consultation_lead": lead if visible_doc(LEAD, lead) else None,
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def retry_linked(source_document: str):
+    frappe.has_permission(SOURCE, "write", throw=True)
+    lock_customer_identity_writes()
+    record = get_scoped_document(SOURCE, source_document, for_update=True)
+    record.check_permission("write")
+    if record.processing_status != "Linked" or not is_wordpress_consultation(record) or not record.customer:
+        frappe.throw(_("A linked WordPress consultation is required."))
+    customer = get_scoped_document(CUSTOMER, record.customer, for_update=True)
+    customer.check_permission("write")
+    return complete_reviewed_consultation(record)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_consultation_customer(lead: str):
+    doc = visible_doc(LEAD, lead)
+    if not doc or not doc.get("custom_consultation_source"):
+        return None
+    # Lead access and customer access are separate. The source itself stays scoped
+    # to intake users; return only the linked customer if the viewer can open it.
+    if not frappe.db.exists(SOURCE, doc.custom_consultation_source):
+        return None
+    record = frappe.get_doc(SOURCE, doc.custom_consultation_source)
+    if not is_wordpress_consultation(record) or record.processing_status not in ("Created", "Linked") or not record.customer:
+        return None
+    if not frappe.has_permission(CUSTOMER, "read") or not frappe.db.exists(CUSTOMER, record.customer):
+        return None
+    customer = frappe.get_doc(CUSTOMER, record.customer)
+    if not customer.has_permission("read") or customer.get("merged_into") or (
+        LEAD, doc.name
+    ) not in customer_crm_links(customer):
+        return None
+    return {"name": customer.name}
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -134,12 +237,6 @@ def submit(**_ignored):
                 "custom_marketing_consent": int(consent),
             }, update_modified=False)
 
-        existing_lead = frappe.db.get_value(
-            LEAD, {"custom_consultation_source": source_name}, "name"
-        )
-        if existing_lead:
-            return {"status": "replay", "source_document": source_name, "lead": existing_lead}
-
         if status == "Needs Review":
             return {"status": "needs_review", "source_document": source_name}
 
@@ -147,26 +244,14 @@ def submit(**_ignored):
         if not customer_name_id or status not in ("Created", "Linked"):
             frappe.throw(_("Customer Intake did not produce a linked customer."))
 
-        # The integration role must be able to create CRM Leads and write the
-        # C360 Customer crm_links field (permission level 1).
-        lead_result = create_linked_lead(customer_name_id, {
-            "first_name": customer_name,
-            "lead_name": customer_name,
-            "lead_owner": username,  # CRM checks per-record visibility via lead_owner.
-            "mobile_no": phone,
-            "email": email,
-            "status": "New",
-            "custom_interested_product": product,
-            "custom_consultation_note": note,
-            "custom_marketing_consent": int(consent),
-            "custom_consultation_source": source_name,
-        })
+        record = frappe.get_doc(SOURCE, source_name, for_update=True)
+        lead_name, created = _ensure_lead(record)
+        if not created:
+            return {"status": "replay", "source_document": source_name, "lead": lead_name}
 
-        lead_name = lead_result.get("name")
-        if not lead_name or frappe.db.get_value(LEAD, lead_name, "custom_consultation_source") != source_name:
-            frappe.throw(_("Consultation Lead could not be linked to its source."))
-
-        if consent and frappe.get_meta(CUSTOMER).has_field("marketing_consent"):
+        if not processed.get("replay") and record.custom_marketing_consent and frappe.get_meta(CUSTOMER).has_field(
+            "marketing_consent"
+        ):
             customer = frappe.get_doc(CUSTOMER, customer_name_id)
             if not customer.marketing_consent:
                 customer.marketing_consent = 1

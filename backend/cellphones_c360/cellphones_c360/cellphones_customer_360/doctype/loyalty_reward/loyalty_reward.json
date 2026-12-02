@@ -1,0 +1,95 @@
+{
+ "doctype": "DocType",
+ "name": "Loyalty Reward",
+ "module": "Cellphones Customer 360",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "allow_rename": 0,
+ "field_order": [
+  "reward_name",
+  "required_points",
+  "discount_value",
+  "validity_days",
+  "minimum_tier",
+  "is_active",
+  "valid_from",
+  "valid_until",
+  "redemption_limit_per_customer",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "reward_name",
+   "label": "Reward Name",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "required_points",
+   "label": "Required Points",
+   "fieldtype": "Int",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "discount_value",
+   "label": "Discount Value",
+   "fieldtype": "Currency",
+   "reqd": 1
+  },
+  {
+   "fieldname": "validity_days",
+   "label": "Validity Days",
+   "fieldtype": "Int",
+   "reqd": 1
+  },
+  {
+   "fieldname": "minimum_tier",
+   "label": "Minimum Tier",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "options": "Member\nSilver\nGold\nPlatinum",
+   "default": "Member"
+  },
+  {
+   "fieldname": "is_active",
+   "label": "Active",
+   "fieldtype": "Check",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "valid_from",
+   "label": "Valid From",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "valid_until",
+   "label": "Valid Until",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "redemption_limit_per_customer",
+   "label": "Redemption Limit per Customer",
+   "fieldtype": "Int",
+   "description": "Leave blank or enter 0 for no limit."
+  },
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "title_field": "reward_name",
+ "search_fields": "reward_name",
+ "track_changes": 1
+}

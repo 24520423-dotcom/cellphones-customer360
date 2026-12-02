@@ -1,0 +1,103 @@
+{
+ "doctype": "DocType",
+ "name": "Loyalty Transaction",
+ "module": "Cellphones Customer 360",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "allow_rename": 0,
+ "field_order": [
+  "customer",
+  "transaction_type",
+  "reference_order",
+  "reference_voucher",
+  "points",
+  "balance_before",
+  "balance_after",
+  "eligible_amount",
+  "membership_tier_after",
+  "transaction_date",
+  "idempotency_key",
+  "performed_by",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "reqd": 1,
+   "options": "C360 Customer"
+  },
+  {
+   "fieldname": "transaction_type",
+   "label": "Transaction Type",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "options": "Earn\nRedeem"
+  },
+  {
+   "fieldname": "reference_order",
+   "label": "Reference Order",
+   "fieldtype": "Link",
+   "options": "Customer Order"
+  },
+  {
+   "fieldname": "reference_voucher",
+   "label": "Reference Voucher",
+   "fieldtype": "Link",
+   "options": "Loyalty Voucher"
+  },
+  {
+   "fieldname": "points",
+   "label": "Points",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "balance_before",
+   "label": "Balance Before",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "balance_after",
+   "label": "Balance After",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "eligible_amount",
+   "label": "Eligible Amount",
+   "fieldtype": "Currency"
+  },
+  {
+   "fieldname": "membership_tier_after",
+   "label": "Membership Tier After Earn",
+   "fieldtype": "Select",
+   "options": "\nMember\nSilver\nGold\nPlatinum"
+  },
+  {
+   "fieldname": "transaction_date",
+   "label": "Transaction Date",
+   "fieldtype": "Datetime",
+   "reqd": 1
+  },
+  {
+   "fieldname": "idempotency_key",
+   "label": "Idempotency Key",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "performed_by",
+   "label": "Performed By",
+   "fieldtype": "Link",
+   "reqd": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "permissions": []
+}

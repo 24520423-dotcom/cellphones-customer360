@@ -37,6 +37,11 @@ def get_customer_360(customer_id):
         "merged_into": merged_into.name if merged_into else None,
     }
 
+    from cellphones_c360.loyalty.access import capabilities
+
+    if capabilities()["canRead"]:
+        customer_data["membership_tier"] = customer.get("membership_tier") or "Member"
+
     leads = [
         {
             "name": lead.name,

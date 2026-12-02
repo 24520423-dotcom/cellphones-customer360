@@ -7,12 +7,14 @@ from cellphones_c360.api.access import get_scoped_document
 from cellphones_c360.api.customers import DOCTYPE, EDIT_FIELDS
 from cellphones_c360.api.intake import DOCTYPE as SOURCE_RECORD
 from cellphones_c360.permissions import MERGE_APPROVER
+from cellphones_c360.loyalty.records import guard_merge
 from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer import (
     customer_crm_links,
     lock_customer_identity_writes,
 )
 
 MERGE_DOCTYPES = ("Customer Order", "Customer Support Ticket", SOURCE_RECORD)
+SOCIAL_CONVERSATION = "Social Conversation"
 
 
 def _has_merge_role():
@@ -113,6 +115,7 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
     original, golden = _documents(source, target, for_update=True)
     if not _can_merge(original, golden):
         frappe.throw(_("You cannot merge these customer records."), frappe.PermissionError)
+    guard_merge(original.name, golden.name)
     if not all(
         timestamp and get_datetime(timestamp) == get_datetime(doc.modified)
         for doc, timestamp in ((original, source_modified), (golden, target_modified))
@@ -145,6 +148,12 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
         for docs in dependencies.values():
             for doc in docs:
                 _move(doc, golden.name)
+        social_count = 0
+        if frappe.db.table_exists(SOCIAL_CONVERSATION):
+            social_filters = {"customer": original.name}
+            social_count = frappe.db.count(SOCIAL_CONVERSATION, social_filters)
+            if social_count:
+                frappe.db.set_value(SOCIAL_CONVERSATION, social_filters, "customer", golden.name)
     except Exception:
         frappe.db.rollback(save_point=savepoint)
         raise
@@ -152,6 +161,9 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
     return {
         "customer": golden.name,
         "archived_customer": original.name,
-        "moved": {doctype: len(docs) for doctype, docs in dependencies.items()},
+        "moved": {
+            **{doctype: len(docs) for doctype, docs in dependencies.items()},
+            **({SOCIAL_CONVERSATION: social_count} if social_count else {}),
+        },
         "crm_links_added": len(additional_links),
     }

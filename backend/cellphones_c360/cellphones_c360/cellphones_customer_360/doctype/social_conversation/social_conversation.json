@@ -1,0 +1,137 @@
+{
+  "doctype": "DocType",
+  "name": "Social Conversation",
+  "module": "CellphoneS Customer 360",
+  "title_field": "display_name",
+  "editable_grid": 0,
+  "engine": "InnoDB",
+  "field_order": [
+    "social_account",
+    "external_sender_id",
+    "display_name",
+    "contact_phone",
+    "contact_email",
+    "interested_product",
+    "intake_record",
+    "customer",
+    "lead",
+    "assigned_to",
+    "status",
+    "last_message",
+    "last_message_at",
+    "last_inbound_at",
+    "unread_count",
+    "received_count"
+  ],
+  "fields": [
+    {
+      "fieldname": "social_account",
+      "label": "Social Account",
+      "fieldtype": "Link",
+      "options": "Social Account",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "external_sender_id",
+      "label": "Page-scoped Sender ID",
+      "fieldtype": "Data",
+      "reqd": 1
+    },
+    {
+      "fieldname": "display_name",
+      "label": "Display Name",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "customer",
+      "label": "C360 Customer",
+      "fieldtype": "Link",
+      "options": "C360 Customer",
+      "search_index": 1
+    },
+    {
+      "fieldname": "lead",
+      "label": "CRM Lead",
+      "fieldtype": "Link",
+      "options": "CRM Lead"
+    },
+    {
+      "fieldname": "assigned_to",
+      "label": "Assigned To",
+      "fieldtype": "Link",
+      "options": "User",
+      "search_index": 1
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "options": "New\nOpen\nPending\nResolved",
+      "default": "Open",
+      "reqd": 1
+    },
+    {
+      "fieldname": "last_message",
+      "label": "Last Message",
+      "fieldtype": "Small Text"
+    },
+    {
+      "fieldname": "last_message_at",
+      "label": "Last Message At",
+      "fieldtype": "Datetime",
+      "search_index": 1
+    },
+    {
+      "fieldname": "last_inbound_at",
+      "label": "Last Customer Message At",
+      "fieldtype": "Datetime"
+    },
+    {
+      "fieldname": "unread_count",
+      "label": "Unread Count",
+      "fieldtype": "Int",
+      "default": "0",
+      "non_negative": 1
+    },
+    {
+      "fieldname": "received_count",
+      "label": "Received Count",
+      "fieldtype": "Int",
+      "default": "0",
+      "non_negative": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "contact_phone",
+      "fieldtype": "Data",
+      "label": "Contact Phone",
+      "read_only": 1
+    },
+    {
+      "fieldname": "contact_email",
+      "fieldtype": "Data",
+      "label": "Contact Email",
+      "read_only": 1
+    },
+    {
+      "fieldname": "interested_product",
+      "fieldtype": "Data",
+      "label": "Interested Product",
+      "read_only": 1
+    },
+    {
+      "fieldname": "intake_record",
+      "fieldtype": "Link",
+      "label": "Customer Intake",
+      "options": "C360 Source Record",
+      "read_only": 1,
+      "unique": 1
+    }
+  ],
+  "modified": "2026-12-01 12:00:00.000000",
+  "owner": "Administrator",
+  "permissions": [],
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}

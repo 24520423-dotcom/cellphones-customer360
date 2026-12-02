@@ -1,0 +1,62 @@
+{
+ "doctype": "DocType",
+ "name": "Loyalty Redemption Request",
+ "module": "Cellphones Customer 360",
+ "engine": "InnoDB",
+ "autoname": "",
+ "allow_rename": 0,
+ "field_order": [
+  "customer",
+  "verified_by",
+  "verified_at",
+  "verification_expires_at",
+  "reward",
+  "confirmed_at",
+  "request_fingerprint"
+ ],
+ "fields": [
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "reqd": 1,
+   "options": "C360 Customer"
+  },
+  {
+   "fieldname": "verified_by",
+   "label": "Verified By",
+   "fieldtype": "Link",
+   "reqd": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "verified_at",
+   "label": "Verified At",
+   "fieldtype": "Datetime",
+   "reqd": 1
+  },
+  {
+   "fieldname": "verification_expires_at",
+   "label": "Verification Expires At",
+   "fieldtype": "Datetime",
+   "reqd": 1
+  },
+  {
+   "fieldname": "reward",
+   "label": "Confirmed Reward",
+   "fieldtype": "Link",
+   "options": "Loyalty Reward"
+  },
+  {
+   "fieldname": "confirmed_at",
+   "label": "Confirmed At",
+   "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "request_fingerprint",
+   "label": "Request Fingerprint",
+   "fieldtype": "Data"
+  }
+ ],
+ "permissions": []
+}

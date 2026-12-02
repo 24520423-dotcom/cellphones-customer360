@@ -3,7 +3,10 @@ import re
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import validate_email_address
+from frappe.utils import get_datetime, validate_email_address
+
+from cellphones_c360.loyalty.policy import amount
+from cellphones_c360.loyalty.records import guard_merge
 
 PHONE_PATTERN = re.compile(r"0(?:[35789][0-9]{8}|2[0-9]{9})")
 CRM_DOCTYPES = ("Contact", "CRM Lead", "CRM Deal")
@@ -80,6 +83,15 @@ class C360Customer(Document):
 
     def validate(self):
         previous = self.get_doc_before_save()
+        old = previous or {}
+        current_update = self.get("loyalty_last_updated")
+        old_update = old.get("loyalty_last_updated")
+        if any(amount(self.get(field)) != amount(old.get(field)) for field in (
+            "loyalty_points", "loyalty_total_spending", "loyalty_points_earned", "loyalty_points_redeemed",
+        )) or (self.get("membership_tier") or "Member") != (old.get("membership_tier") or "Member") or (
+            (get_datetime(current_update) if current_update else None) != (get_datetime(old_update) if old_update else None)
+        ):
+            frappe.throw(_("Loyalty balances and tiers are managed by Loyalty transactions."), frappe.PermissionError)
         if not self.flags.merging_customer and (
             any(self.get(field) for field in ARCHIVE_FIELDS) or (previous and previous.get("merged_into"))
         ):
@@ -97,10 +109,29 @@ class C360Customer(Document):
         for doctype, link in set(customer_crm_links(self)) - old_links:
             if doctype not in CRM_DOCTYPES:
                 frappe.throw(_("Only Contact, CRM Lead and CRM Deal can be linked here."))
-            if not any(frappe.has_permission(doctype, perm, doc=link) for perm in ("read", "select")):
+            if not any(frappe.has_permission(doctype, perm, doc=link) for perm in ("read", "select")) and not (
+                doctype == "CRM Lead" and self._is_new_consultation_link(link)
+            ):
                 frappe.throw(_("You cannot link this {0}.").format(_(doctype)), frappe.PermissionError)
 
         self.check_duplicate_customer()
+
+    def _is_new_consultation_link(self, lead_name):
+        # The consultation service can attach the Lead it just created to the
+        # verified source customer, even while the Lead is in the manager's queue.
+        if self.flags.c360_consultation_lead != lead_name:
+            return False
+        lead = frappe.db.get_value("CRM Lead", lead_name, ["owner", "custom_consultation_source"], as_dict=True)
+        if not lead or lead.owner != frappe.session.user or not lead.custom_consultation_source:
+            return False
+        source = frappe.db.get_value(
+            "C360 Source Record", lead.custom_consultation_source, ["customer", "processing_status"], as_dict=True,
+        )
+        return bool(source and source.customer == self.name and source.processing_status in ("Created", "Linked"))
+    def before_rename(self, old, new, merge=False):
+        if merge:
+            lock_customer_identity_writes()
+            guard_merge(old, new)
 
     def check_duplicate_customer(self):
         if self.get("merged_into"):

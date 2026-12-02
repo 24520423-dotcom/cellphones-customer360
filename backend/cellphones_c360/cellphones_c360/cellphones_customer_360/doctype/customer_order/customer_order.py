@@ -11,6 +11,7 @@ from frappe.utils import flt, now_datetime
 
 from cellphones_c360.api.access import InvalidTransition
 from cellphones_c360.api.crm_links import related_records
+from cellphones_c360.loyalty.earn import previous_earn, validate_order_fields
 from cellphones_c360.permissions import is_operations_order_editor, validate_operations_order
 
 from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer import (
@@ -33,6 +34,13 @@ FULFILLMENT = {
     "Delivery": {"Awaiting Fulfillment", "Preparing", "In Transit", "Delivered", "Failed"},
 }
 HANDOVER = {"Pickup": "Picked Up", "Delivery": "Delivered"}
+WOOCOMMERCE_SOURCE_FIELDS = (
+    "woocommerce_status",
+    "woocommerce_payment_status",
+    "woocommerce_payment_method",
+    "woocommerce_created_at",
+    "woocommerce_modified_at",
+)
 
 
 class CustomerOrder(Document):
@@ -49,6 +57,9 @@ class CustomerOrder(Document):
                 old_total = previous.get("woocommerce_grand_total") if previous else None
                 if self.woocommerce_reference != (old_reference or None) or (
                     flt(self.get("woocommerce_grand_total")) != flt(old_total)
+                ) or any(
+                    str(self.get(field) or "") != str((previous.get(field) if previous else None) or "")
+                    for field in WOOCOMMERCE_SOURCE_FIELDS
                 ):
                     frappe.throw(_("WooCommerce order fields are managed by the integration."))
         if self.has_value_changed("customer"):
@@ -59,10 +70,16 @@ class CustomerOrder(Document):
             self.validate_workflow()
             self.validate_deal()
         self.calculate_order_total()
+        if self.meta.has_field("loyalty_merchandise_discount"):
+            validate_order_fields(self)
 
     def before_rename(self, old, new, merge=False):
         if is_operations_order_editor():
             frappe.throw(_("Operations cannot rename an order."), frappe.PermissionError)
+        lock_customer_identity_writes()
+        names = (old, new) if merge else (old,)
+        if any(previous_earn(frappe.get_doc(self.doctype, name), lock=True) for name in names):
+            frappe.throw(_("An order with a Loyalty transaction cannot be renamed or merged."))
 
     def validate_workflow(self):
         previous = self.get_doc_before_save()

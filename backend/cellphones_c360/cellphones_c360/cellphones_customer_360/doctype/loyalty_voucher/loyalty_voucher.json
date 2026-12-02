@@ -1,0 +1,104 @@
+{
+ "doctype": "DocType",
+ "name": "Loyalty Voucher",
+ "module": "Cellphones Customer 360",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "allow_rename": 0,
+ "field_order": [
+  "voucher_code",
+  "customer",
+  "reward",
+  "reward_name",
+  "points_used",
+  "discount_value",
+  "issued_at",
+  "expires_at",
+  "status",
+  "issued_by",
+  "redemption_request_id",
+  "request_fingerprint"
+ ],
+ "fields": [
+  {
+   "fieldname": "voucher_code",
+   "label": "Voucher Code",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "reqd": 1,
+   "options": "C360 Customer"
+  },
+  {
+   "fieldname": "reward",
+   "label": "Reward",
+   "fieldtype": "Link",
+   "reqd": 1,
+   "options": "Loyalty Reward"
+  },
+  {
+   "fieldname": "reward_name",
+   "label": "Reward Name at Issue",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "points_used",
+   "label": "Points Used",
+   "fieldtype": "Int",
+   "reqd": 1
+  },
+  {
+   "fieldname": "discount_value",
+   "label": "Discount Value",
+   "fieldtype": "Currency",
+   "reqd": 1
+  },
+  {
+   "fieldname": "issued_at",
+   "label": "Issued At",
+   "fieldtype": "Datetime",
+   "reqd": 1
+  },
+  {
+   "fieldname": "expires_at",
+   "label": "Expires At",
+   "fieldtype": "Datetime",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "default": "Active",
+   "options": "Active\nExpired"
+  },
+  {
+   "fieldname": "issued_by",
+   "label": "Issued By",
+   "fieldtype": "Link",
+   "reqd": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "redemption_request_id",
+   "label": "Redemption Request ID",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "request_fingerprint",
+   "label": "Request Fingerprint",
+   "fieldtype": "Data",
+   "reqd": 1
+  }
+ ],
+ "permissions": []
+}
