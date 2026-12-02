@@ -20,6 +20,8 @@ Lead, Deal và nội dung bán hàng xuất hiện ở Dashboard native và API 
 - Trên cùng bản sao dùng chụp ảnh trước và sau, Dashboard chạy 934 ms lần đầu và 80 ms ở lần lặp. CLV chạy 319 ms và 35 ms ở lần lặp. Đo từ tiến trình Frappe, lần lặp tương ứng 19 và 6 truy vấn SQL. Tính CLV theo lô khách tránh truy vấn riêng từng hồ sơ. Các phép đo dùng database local và chưa kiểm tra tải lớn.
 - Build native thành công. Phát lại patch thống nhất từ `638bf3d` cho tree `d8b88554c666787ad10d4d4b9f2c8eae65d2f528`, trùng bản build QA.
 
+Đã cập nhật `crm.localhost:8000` bằng sáu file backend và gói frontend đã build trên QA. Trình duyệt site thật mở được Dashboard, drill-down với kỳ trống và đủ năm tab Analytics. Đối chiếu trên site thật với `All dates` cho tiền thu xác nhận 249.490.000 ₫ ở cả hai màn hình, 17 hồ sơ có ước tính CLV và 22.950 điểm Earn. Đo trong Frappe, Dashboard và CLV lần lượt 104 ms và 28 ms ở lần lặp trên site thật. Website trả HTTP 200. Kiểm tra webhook WooCommerce, xác thực Consultation, poll Website Chat, truy vấn Messenger chỉ đọc, quyền chi phí và timestamp Loyalty đều chạy qua.
+
 ### Ảnh trước và sau
 
 - [Dashboard trước](../../evidence/reporting/dashboard-before.png) · [Dashboard sau](../../evidence/reporting/dashboard-after.png)
