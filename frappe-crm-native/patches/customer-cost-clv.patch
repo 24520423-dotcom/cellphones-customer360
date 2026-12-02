@@ -1,0 +1,227 @@
+From 23f095b043d3fa12d034960f15fc20439247de54 Mon Sep 17 00:00:00 2001
+From: A45 Cost CLV <a45@example.test>
+Date: Wed, 2 Dec 2026 00:33:38 +0000
+Subject: [PATCH] feat(a45): add Customer Value and Cost tab to Customer 360
+
+---
+ .../Customer360/CustomerValueCost.vue         | 163 ++++++++++++++++++
+ frontend/src/pages/Customer360Detail.vue      |  14 ++
+ 2 files changed, 177 insertions(+)
+ create mode 100755 frontend/src/components/Customer360/CustomerValueCost.vue
+
+diff --git a/frontend/src/components/Customer360/CustomerValueCost.vue b/frontend/src/components/Customer360/CustomerValueCost.vue
+new file mode 100755
+index 000000000..3f2083d91
+--- /dev/null
++++ b/frontend/src/components/Customer360/CustomerValueCost.vue
+@@ -0,0 +1,163 @@
++<template>
++  <div class="space-y-4">
++    <p v-if="loading" role="status">{{ __('Loading customer value...') }}</p>
++
++    <div v-else-if="error" class="space-y-2" role="alert">
++      <p class="text-red-600">{{ error }}</p>
++      <Button @click="load">{{ __('Retry') }}</Button>
++    </div>
++
++    <template v-else-if="summary">
++      <div class="flex flex-wrap items-center gap-3">
++        <Badge :theme="segmentTheme" :label="__(clv.customer_segment)" size="lg" />
++        <span class="text-sm text-ink-gray-6">
++          {{ __('Period') }}: {{ formatDate(clv.period_start) }} – {{ formatDate(clv.period_end) }}
++          ({{ clv.observation_months }} {{ __('months') }})
++        </span>
++        <a
++          v-if="canRecord"
++          class="ml-auto rounded-md border border-outline-gray-2 bg-red-600 px-3 py-1 text-sm font-medium text-white hover:bg-red-700"
++          :href="'/app/c360-customer-cost/new?customer=' + encodeURIComponent(customerId)"
++        >{{ __('Record Cost') }}</a>
++        <a
++          class="rounded-md border border-outline-gray-2 px-3 py-1 text-sm hover:underline"
++          href="/app/c360-cost-activity"
++        >{{ __('Cost Activities') }}</a>
++      </div>
++
++      <p v-if="clv.status !== 'OK'" class="rounded-lg border border-outline-gray-2 p-3 text-sm">
++        {{ __('Insufficient data') }}: {{ clv.reason }}
++      </p>
++
++      <dl class="grid grid-cols-2 gap-3 md:grid-cols-3">
++        <div v-for="item in metrics" :key="item.label" class="rounded-lg border border-outline-gray-2 p-3">
++          <dt class="text-xs uppercase tracking-wide text-ink-gray-5">{{ __(item.label) }}</dt>
++          <dd :class="['mt-1 text-lg font-semibold', item.emphasis ? 'text-red-600' : 'text-ink-gray-9']">
++            {{ item.value }}
++          </dd>
++        </div>
++      </dl>
++
++      <section v-if="summary.by_activity.length" class="space-y-2">
++        <h3 class="font-semibold">{{ __('Cost Breakdown by Activity') }}</h3>
++        <ul class="space-y-2">
++          <li v-for="row in summary.by_activity" :key="row.activity">
++            <div class="flex justify-between text-sm">
++              <span>{{ row.activity_name }} <span class="text-ink-gray-5">· {{ row.quantity }}</span></span>
++              <span>{{ money(row.total_cost) }}</span>
++            </div>
++            <div class="h-2 rounded bg-surface-gray-2">
++              <div class="h-2 rounded bg-red-600" :style="{ width: share(row.total_cost) + '%' }"></div>
++            </div>
++          </li>
++        </ul>
++      </section>
++
++      <section class="space-y-2">
++        <h3 class="font-semibold">{{ __('Cost History') }}</h3>
++        <p v-if="!summary.recent_costs.length">{{ __('No cost recorded in this period') }}</p>
++        <div v-else class="overflow-x-auto">
++          <table class="w-full text-left text-sm">
++            <thead class="bg-surface-gray-2">
++              <tr>
++                <th class="p-2">{{ __('Date') }}</th>
++                <th class="p-2">{{ __('Activity') }}</th>
++                <th class="p-2">{{ __('Quantity') }}</th>
++                <th class="p-2">{{ __('Unit Cost') }}</th>
++                <th class="p-2">{{ __('Total Cost') }}</th>
++              </tr>
++            </thead>
++            <tbody>
++              <tr v-for="row in summary.recent_costs" :key="row.name" class="border-t border-outline-gray-2">
++                <td class="p-2">{{ formatDate(row.posting_date) }}</td>
++                <td class="p-2">
++                  <a class="hover:underline" :href="'/app/c360-customer-cost/' + encodeURIComponent(row.name)">
++                    {{ row.activity_name }}
++                  </a>
++                </td>
++                <td class="p-2">{{ row.quantity }}</td>
++                <td class="p-2">{{ money(row.unit_cost) }}</td>
++                <td class="p-2">{{ money(row.total_cost) }}</td>
++              </tr>
++            </tbody>
++          </table>
++        </div>
++      </section>
++
++      <details class="rounded-lg border border-outline-gray-2 p-3 text-sm">
++        <summary class="cursor-pointer font-medium">{{ __('Assumptions') }}</summary>
++        <ul class="mt-2 list-disc space-y-1 pl-5">
++          <li v-for="line in clv.assumptions" :key="line">{{ line }}</li>
++          <li>
++            M = {{ percent(clv.gross_margin) }}, T = {{ clv.retention_years }} {{ __('years') }};
++            {{ __('High Value') }} ≥ {{ money(summary.settings.high_threshold) }},
++            {{ __('Medium Value') }} ≥ {{ money(summary.settings.medium_threshold) }}.
++          </li>
++        </ul>
++      </details>
++    </template>
++  </div>
++</template>
++
++<script setup>
++import { computed, ref, watch } from 'vue'
++import { Badge, Button, frappeRequest } from 'frappe-ui'
++import { formatDate, formatVND as money } from '@/components/Customer360/format'
++
++const props = defineProps({
++  customerId: { type: String, required: true },
++  canRecord: { type: Boolean, default: false },
++})
++
++const loading = ref(false)
++const error = ref('')
++const summary = ref(null)
++let requestId = 0
++
++const clv = computed(() => summary.value?.clv || {})
++
++const segmentTheme = computed(() => ({
++  'High Value': 'green', 'Medium Value': 'blue', 'Low Value': 'orange',
++  'Negative Value': 'red', 'Insufficient Data': 'gray',
++}[clv.value.customer_segment] || 'gray'))
++
++const percent = (value) => (value == null ? '—' : `${Math.round(value * 1000) / 10}%`)
++const number = (value) => (value == null ? '—' : Math.round(value * 100) / 100)
++
++const metrics = computed(() => [
++  { label: 'Total Revenue', value: money(clv.value.total_revenue) },
++  { label: 'Total Orders', value: clv.value.total_orders ?? '—' },
++  { label: 'Average Order Value', value: money(clv.value.average_order_value) },
++  { label: 'Purchase Frequency', value: number(clv.value.purchase_frequency) },
++  { label: 'Acquisition Cost', value: money(clv.value.acquisition_cost) },
++  { label: 'Service Cost', value: money(clv.value.annual_service_cost) },
++  { label: 'Total ABC Cost', value: money(clv.value.total_abc_cost) },
++  { label: 'Estimated CLV', value: money(clv.value.clv), emphasis: true },
++  { label: 'Customer Value Segment', value: clv.value.customer_segment ? __(clv.value.customer_segment) : '—' },
++])
++
++function share(value) {
++  const max = Math.max(...(summary.value?.by_activity || []).map((row) => row.total_cost), 1)
++  return Math.max(2, Math.round((value / max) * 100))
++}
++
++async function load() {
++  const current = ++requestId
++  loading.value = true
++  error.value = ''
++  try {
++    const result = await frappeRequest({
++      url: 'cellphones_c360.api.customer_cost.get_customer_value_summary',
++      method: 'GET',
++      params: { customer: props.customerId },
++    })
++    if (current === requestId) summary.value = result
++  } catch {
++    if (current === requestId) error.value = __('Unable to load customer value and cost.')
++  } finally {
++    if (current === requestId) loading.value = false
++  }
++}
++
++watch(() => props.customerId, load, { immediate: true })
++</script>
+diff --git a/frontend/src/pages/Customer360Detail.vue b/frontend/src/pages/Customer360Detail.vue
+index c5c253a1b..044b03382 100644
+--- a/frontend/src/pages/Customer360Detail.vue
++++ b/frontend/src/pages/Customer360Detail.vue
+@@ -293,6 +293,13 @@
+       </div>
+ 
+       <!-- Timeline -->
++      <!-- Customer Value & Cost (A4.5) -->
++      <CustomerValueCost
++        v-if="activeTab === 'Customer Value & Cost' && valueAccess.can_view_value"
++        :customer-id="props.customerId"
++        :can-record="valueAccess.can_record_cost"
++      />
++
+       <div v-if="activeTab === 'Timeline'" class="space-y-3">
+         <p v-if="timelineLoading">Loading timeline...</p>
+ 
+@@ -361,6 +368,7 @@ import { formatDate, formatDateTime, formatVND as money, statusTheme } from '@/c
+ import CustomerForm from '@/components/Customer360/CustomerForm.vue'
+ import DuplicateReview from '@/components/Customer360/DuplicateReview.vue'
+ import LinkCRMRecord from '@/components/Customer360/LinkCRMRecord.vue'
++import CustomerValueCost from '@/components/Customer360/CustomerValueCost.vue'
+ import LeadModal from '@/components/Modals/LeadModal.vue'
+ import DealModal from '@/components/Modals/DealModal.vue'
+ 
+@@ -395,11 +403,17 @@ const timelineError = ref('')
+ const timelinePage = ref(1)
+ const timelineTotal = ref(0)
+ 
++const valueAccess = ref({ can_view_value: false, can_record_cost: false })
++frappeRequest({ url: 'cellphones_c360.api.customer_cost.get_access', method: 'GET' })
++  .then((result) => { valueAccess.value = result })
++  .catch(() => {})
++
+ const tabs = computed(() => [
+   'Overview',
+   ...(data.value?.can_read_orders ? ['Orders'] : []),
+   ...(data.value?.can_read_sales ? ['Leads & Deals'] : []),
+   ...(data.value?.can_read_tickets ? ['After-sales'] : []),
++  ...(valueAccess.value.can_view_value ? ['Customer Value & Cost'] : []),
+   'Timeline',
+ ])
+ 
+-- 
+2.47.3
+
