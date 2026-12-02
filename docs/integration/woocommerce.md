@@ -1,4 +1,4 @@
-# CV11 · WooCommerce Order Created
+# CV11 · Đồng bộ đơn WooCommerce
 
 CV11 nhận đơn từ một cửa hàng WooCommerce dùng VND trên mỗi Frappe site. Mã đơn ổn định là `woocommerce:<id>` với `id` lấy từ WooCommerce REST payload. Đổi tên Customer Order trong Frappe vẫn giữ mã đối chiếu.
 
@@ -10,7 +10,7 @@ CV11 nhận đơn từ một cửa hàng WooCommerce dùng VND trên mỗi Frapp
    bench --site <site> reload-doc cellphones_customer_360 doctype customer_order
    ```
 
-2. Tạo một System User đang bật để chạy tích hợp. Role sẵn có **Sales Manager** có quyền dùng luồng này. Tài khoản cần Read/Create trên Customer Order và C360 Source Record, Create trên C360 Customer và Read trên các hồ sơ khách hàng cần liên kết. Cấu hình hai khóa sau trong `sites/<site>/site_config.json`, giữ các khóa cấu hình hiện có.
+2. Tạo một System User đang bật với role **C360 WooCommerce Integration**. Role này đọc và tạo trên Customer Order, C360 Source Record và C360 Customer. Cấu hình hai khóa sau trong `sites/<site>/site_config.json`, giữ các khóa cấu hình hiện có.
 
    ```json
    {
@@ -27,7 +27,7 @@ CV11 nhận đơn từ một cửa hàng WooCommerce dùng VND trên mỗi Frapp
    define( 'C360_WOOCOMMERCE_WEBHOOK_URL', 'https://crm.example.test/api/method/cellphones_c360.api.woocommerce.order_created' );
    ```
 
-4. Trong **WooCommerce → Settings → Advanced → Webhooks**, thêm webhook **Order created**, đặt **Active**, chọn REST API hiện hành (WP REST API v3), nhập đúng URL ở bước 3 và secret ở bước 2. Khi lưu lần đầu, plugin ký ping kiểm tra kết nối. WooCommerce tự gửi và ký các webhook đơn sau đó. [Mã nguồn WooCommerce về chữ ký và ping](https://github.com/woocommerce/woocommerce/blob/trunk/plugins/woocommerce/includes/class-wc-webhook.php)
+4. Trong **WooCommerce → Settings → Advanced → Webhooks**, thêm **Order created** và **Order updated**. Chọn **Active** và **WP REST API v3**. Dùng cùng URL ở bước 3 và secret ở bước 2 cho cả hai webhook. Khi lưu lần đầu, plugin ký ping kiểm tra kết nối. [Mã nguồn WooCommerce về chữ ký và ping](https://github.com/woocommerce/woocommerce/blob/trunk/plugins/woocommerce/includes/class-wc-webhook.php)
 
 ## Thử một đơn
 
@@ -42,9 +42,10 @@ CV11 nhận đơn từ một cửa hàng WooCommerce dùng VND trên mỗi Frapp
 | --- | --- |
 | Tên, điện thoại và email trong billing | Customer Intake với nguồn Website. Yêu cầu tên và ít nhất một kênh liên hệ hợp lệ. |
 | Ngày tạo tại cửa hàng | Ngày đơn theo phần ngày trong `date_created`. |
+| Trạng thái và giờ nguồn | Các trường WooCommerce ghi trạng thái đơn, thanh toán, phương thức và mốc giờ UTC. Sự kiện gửi lại hoặc đến trễ giữ nguyên trạng thái mới hơn. |
 | `cod` | COD. Cổng khác cần chọn phương thức trong Frappe. Tất cả đơn mới bắt đầu ở Draft/Unpaid. |
 | Shipping lines | Pickup nếu mọi dòng dùng local pickup. Có dòng giao hàng thì dùng Delivery; không có dòng thì để trống. |
 | SKU, tên, số lượng, `line_items[].total` | SKU hoặc product ID khi thiếu SKU. Đơn giá bằng tiền hàng sau chiết khấu, trước thuế, chia số lượng. Controller áp dụng độ chính xác tiền tệ của site khi tính thành tiền. |
 | `total` | WooCommerce Grand Total, gồm các khoản ở cấp đơn như phí vận chuyển và thuế. Total Amount của C360 vẫn là tổng các dòng sản phẩm. |
 
-Customer Intake giữ nguyên tiêu chí nhận diện và xử lý hồ sơ cần xác minh. CV11 chỉ nhập sự kiện tạo đơn. Trạng thái thanh toán và giao nhận tiếp tục được cập nhật bằng luồng Customer Order.
+Customer Intake tiếp tục xử lý hồ sơ cần xác minh. Webhook có chữ ký cập nhật các trường nguồn WooCommerce. Quy trình giao nhận, thanh toán và Loyalty trong CRM dùng trạng thái nghiệp vụ Customer Order. Với COD, tác vụ **C360 Mobile: Xác nhận đã thu tiền COD** trên đơn WooCommerce gửi xác nhận thu tiền.

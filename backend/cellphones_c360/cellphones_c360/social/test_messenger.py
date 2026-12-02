@@ -1,5 +1,8 @@
 import json
 from datetime import timedelta
+from hashlib import sha256
+from hmac import compare_digest
+from secrets import token_hex
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -10,8 +13,8 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 from cellphones_c360.api import merge, messenger_webhook, social_inbox
-from cellphones_c360.permissions import MARKETING, SERVICE
-from cellphones_c360.social.messenger import CHANNEL, GraphError, digest, signature, store_inbound
+from cellphones_c360.permissions import MARKETING, OPERATIONS, SERVICE
+from cellphones_c360.social.messenger import CHANNEL, GraphError, digest, graph, signature, store_inbound
 
 
 class TestMessenger(FrappeTestCase):
@@ -49,6 +52,30 @@ class TestMessenger(FrappeTestCase):
             "first_name": "Simulated employee", "user_type": "System User", "send_welcome_email": 0,
             "roles": [{"role": role}],
         }).insert().name
+
+    def test_page_access_token_round_trips_without_clipping(self):
+        field = frappe.get_meta("Social Account").get_field("access_token")
+        self.assertEqual((field.fieldtype, field.length), ("Password", 512))
+
+        for length in (214, 512):
+            with self.subTest(length=length):
+                token = token_hex(length // 2)
+                self.account.access_token = token
+                self.account.save()
+                stored = frappe.get_doc("Social Account", self.account.name)
+                self.assertTrue(compare_digest(stored.get_password("access_token"), token))
+                self.assertEqual(stored.access_token, "*" * length)
+                self.assertTrue(compare_digest(stored.get_password("app_secret"), self.secret))
+                self.assertTrue(compare_digest(stored.get_password("verify_token"), self.verify))
+                auth = frappe.db.sql(
+                    """
+                    SELECT encrypted, SHA2(password, 256) = %s
+                    FROM `__Auth`
+                    WHERE doctype = 'Social Account' AND name = %s AND fieldname = 'access_token'
+                    """,
+                    (sha256(token.encode()).hexdigest(), stored.name),
+                )
+                self.assertEqual(auth, ((1, 0),))
 
     def test_webhook_verifies_and_deduplicates(self):
         args = {"hub.mode": "subscribe", "hub.verify_token": self.verify, "hub.challenge": "001234"}
@@ -135,6 +162,69 @@ class TestMessenger(FrappeTestCase):
             row["name"] for row in social_inbox.get_conversations(search="SIMULATION] Profile")["items"]
         })
 
+    def test_customer_identity_and_inbox_permissions_are_both_required(self):
+        agent = self.employee(SERVICE)
+        coworker = self.employee(SERVICE)
+        operations = self.employee(OPERATIONS)
+        customer = frappe.get_doc({
+            "doctype": "C360 Customer", "customer_name": "[SIMULATION] Restricted profile",
+            "email": f"messenger-customer-{self.key}@example.test",
+        }).insert()
+        with self.assertRaises(frappe.ValidationError):
+            frappe.get_doc({
+                "doctype": "C360 Customer", "customer_name": "[SIMULATION] Duplicate profile",
+                "email": customer.email.upper(),
+            }).insert()
+        self.assertEqual(frappe.db.count("C360 Customer", {"email": customer.email}), 1)
+
+        self.incoming()
+        social_inbox.link_customer(self.conversation, customer.name, verified=True)
+        with self.assertRaises(frappe.ValidationError):
+            social_inbox.assign_conversation(self.conversation, operations)
+        social_inbox.assign_conversation(self.conversation, agent)
+
+        frappe.set_user(agent)
+        detail = social_inbox.get_messages(self.conversation)["conversation"]
+        self.assertIsNone(detail["customer"])
+        self.assertFalse(detail["can_create_ticket"])
+        self.assertFalse(frappe.has_permission("Social Account", "read"))
+        with self.assertRaises(frappe.PermissionError):
+            social_inbox.assign_conversation(self.conversation, coworker)
+        with self.assertRaises(frappe.DoesNotExistError):
+            social_inbox.get_customer_interactions(customer.name)
+        with self.assertRaises(frappe.ValidationError):
+            social_inbox.create_support_ticket(self.conversation, "Synthetic request", "Synthetic details")
+
+        frappe.set_user("Administrator")
+        frappe.get_doc({"doctype": "User Permission", "user": agent, "allow": "C360 Customer",
+                        "for_value": customer.name, "apply_to_all_doctypes": 1}).insert()
+        frappe.set_user(agent)
+        detail = social_inbox.get_messages(self.conversation)["conversation"]
+        self.assertEqual(detail["customer"]["name"], customer.name)
+        self.assertTrue(detail["can_create_ticket"])
+        ticket = social_inbox.create_support_ticket(self.conversation, "Synthetic request", "Synthetic details")["name"]
+        self.assertEqual(frappe.db.get_value("Customer Support Ticket", ticket, "owner"), agent)
+        history = social_inbox.get_customer_interactions(customer.name)["items"]
+        self.assertEqual([row["name"] for row in history], [self.conversation])
+
+        frappe.set_user(coworker)
+        with self.assertRaises(frappe.DoesNotExistError):
+            social_inbox.update_status(self.conversation, "Resolved")
+
+    def test_message_and_conversation_identity_are_scoped_by_page(self):
+        other_page = frappe.get_doc({
+            "doctype": "Social Account", "account_name": "[SIMULATION] Other Page",
+            "page_id": str(uuid4().int), "is_simulation": 1, "is_active": 1,
+        }).insert()
+        for page in (self.account.name, other_page.name):
+            for _ in range(2):
+                store_inbound(page, self.psid, self.key, now_datetime(), {"text": "[SIMULATION] Exact replay"})
+            conversation = digest(page, self.psid)
+            messages = social_inbox.get_messages(conversation)
+            self.assertEqual(len(messages["items"]), 1)
+            self.assertEqual(messages["conversation"]["unread_count"], 1)
+            self.assertIsNone(messages["conversation"]["customer"])
+
     def test_verified_merge_moves_social_history(self):
         self.incoming()
         source, target = [
@@ -176,3 +266,71 @@ class TestMessenger(FrappeTestCase):
             self.assertEqual(social_inbox.send_message(
                 self.conversation, "[SIMULATION] Timeout", str(uuid4()),
             )["delivery_status"], "Unknown")
+
+    def test_meta_auth_failure_is_reported_with_safe_details(self):
+        self.incoming()
+        with patch.object(frappe.db, "commit"), patch("requests.request") as remote:
+            remote.return_value.status_code = 401
+            remote.return_value.json.return_value = {
+                "error": {
+                    "code": 190, "error_subcode": 467,
+                    "message": "The access token could not be decrypted: sensitive example value",
+                    "fbtrace_id": "AexampleTrace_12345",
+                },
+            }
+            failure = social_inbox.send_message(
+                self.conversation, "[SIMULATION] Reply", str(uuid4()),
+            )
+            self.assertEqual(failure["delivery_status"], "Failed")
+            details = failure["failure"]
+            self.assertEqual(details["reason"], "token_decryption")
+            self.assertEqual((details["http_status"], details["code"], details["subcode"]), (401, 190, 467))
+            self.assertEqual(details["fbtrace_id"], "AexampleTrace_12345")
+            self.assertNotIn("sensitive example value", str(details))
+            info = social_inbox.check_connection(self.account.name)
+            self.assertEqual(info["failure"], details)
+            self.assertEqual(info["status"], "Error")
+
+            staff = self.employee(SERVICE)
+            frappe.set_user(staff)
+            profile = social_inbox.refresh_profile(self.conversation)
+            self.assertIsNone(profile["display_name"])
+            self.assertEqual(profile["failure"]["reason"], "token_decryption")
+            self.assertNotIn("code", profile["failure"])
+            self.assertNotIn("fbtrace_id", profile["failure"])
+
+    def test_connections_check_the_configured_pages_messenger_profile(self):
+        with patch("requests.request") as remote:
+            remote.return_value.status_code = 200
+            remote.return_value.json.return_value = {"data": []}
+            result = social_inbox.check_connection(self.account.name)
+            self.assertEqual(result, {"status": "Connected"})
+            self.assertEqual(remote.call_args.args, (
+                "GET", f"https://graph.facebook.com/{self.account.graph_version}/{self.account.page_id}/messenger_profile",
+            ))
+            self.assertEqual(remote.call_args.kwargs["params"]["fields"], "get_started")
+            self.assertIn("appsecret_proof", remote.call_args.kwargs["params"])
+            remote.return_value.json.return_value = {"id": self.account.page_id}
+            invalid = social_inbox.check_connection(self.account.name)
+            self.assertEqual(invalid["status"], "Error")
+            self.assertEqual(invalid["failure"]["reason"], "unexpected_messenger_profile")
+
+    def test_graph_preserves_ambiguous_status_without_raw_response(self):
+        with patch("requests.request") as remote:
+            remote.return_value.status_code = 502
+            remote.return_value.json.side_effect = ValueError("sensitive example value")
+            with self.assertRaises(GraphError) as raised:
+                graph(self.account, "POST", f"{self.account.name}/messages", body={})
+        self.assertTrue(raised.exception.uncertain)
+        self.assertEqual(raised.exception.http_status, 502)
+        self.assertNotIn("sensitive example value", str(raised.exception.public_details()))
+
+    def test_profile_uses_messenger_name_fields(self):
+        self.incoming()
+        with patch("requests.request") as remote:
+            remote.return_value.status_code = 200
+            remote.return_value.json.return_value = {"first_name": " Simulated ", "last_name": "Tester"}
+            result = social_inbox.refresh_profile(self.conversation)
+        self.assertEqual(remote.call_args.kwargs["params"]["fields"], "first_name,last_name")
+        self.assertEqual(result, {"display_name": "Simulated Tester"})
+        self.assertEqual(frappe.db.get_value("Social Conversation", self.conversation, "display_name"), "Simulated Tester")

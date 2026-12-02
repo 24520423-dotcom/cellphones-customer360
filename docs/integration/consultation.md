@@ -24,7 +24,7 @@ Prerequisites:
 - Frappe CRM
 - cellphones_c360 installed
 
-Run the site migration to import app fixtures.
+Run the site migration to import fixtures and apply the native Lead layouts and form script.
 
 Create an enabled System User for website consultation.
 
@@ -68,12 +68,9 @@ Consultation submissions capture:
 - Consultation note
 - Separate, optional marketing consent
 
-A successful new submission creates or links a
-C360 Customer and creates a CRM Lead with status New.
+A verified submission creates or links a C360 Customer and creates a CRM Lead with status **New** and source **Website**. If intake requests verification, **Resolve Identity** creates the Lead from the stored request after the reviewer selects the verified customer.
 
-The Lead is initially assigned to the configured
-integration user so that record linking is permitted.
-Business ownership should be reassigned as appropriate.
+The Lead starts in the manager's queue. Managers use **Lead Owner** in the native **Consultation Information** panel to assign it. Sales Users follow their existing Lead visibility and Customer 360 access. The linked profile opens from the panel for users who can read that profile.
 
 ## 6. Duplicate Handling
 
@@ -84,6 +81,8 @@ Separate consultations may create separate CRM Leads.
 
 Replaying the same source_record_id returns replay
 instead of creating another Lead.
+
+For a previously resolved WordPress request, open the Linked C360 Source Record and choose **Process Consultation Lead**. The action returns the original Lead on repeated use and requires write access to both the source and verified customer.
 
 ## 7. Verified Staging Tests
 
