@@ -1,0 +1,94 @@
+{
+ "actions": [],
+ "creation": "2026-12-02 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "assumptions_section",
+  "gross_margin_percent",
+  "retention_years",
+  "observation_months",
+  "column_break_thresholds",
+  "high_value_threshold",
+  "medium_value_threshold",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "assumptions_section",
+   "fieldtype": "Section Break",
+   "label": "CLV Assumptions (simulated for the course project)"
+  },
+  {
+   "default": "10",
+   "description": "Gross margin as a percentage of revenue. No cost-of-goods data exists, so one configurable value is used.",
+   "fieldname": "gross_margin_percent",
+   "fieldtype": "Percent",
+   "label": "Gross Margin (%)",
+   "reqd": 1
+  },
+  {
+   "default": "3",
+   "fieldname": "retention_years",
+   "fieldtype": "Float",
+   "label": "Expected Retention (years)",
+   "reqd": 1
+  },
+  {
+   "default": "12",
+   "description": "Orders and service costs in this window are treated as one year of activity when it is 12 months.",
+   "fieldname": "observation_months",
+   "fieldtype": "Int",
+   "label": "Observation Window (months)",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_thresholds",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "5000000",
+   "fieldname": "high_value_threshold",
+   "fieldtype": "Currency",
+   "label": "High Value Threshold (CLV >=)"
+  },
+  {
+   "default": "2000000",
+   "fieldname": "medium_value_threshold",
+   "fieldtype": "Currency",
+   "label": "Medium Value Threshold (CLV >=)"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-02 09:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "CellphoneS Customer 360",
+ "name": "C360 CLV Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Sales Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

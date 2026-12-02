@@ -1,0 +1,172 @@
+{
+ "actions": [],
+ "autoname": "CACT-.#####",
+ "creation": "2026-12-02 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "activity_section",
+  "activity_name",
+  "cost_category",
+  "cost_type",
+  "is_active",
+  "column_break_period",
+  "effective_from",
+  "effective_to",
+  "driver_unit",
+  "abc_section",
+  "cost_pool",
+  "total_driver_quantity",
+  "column_break_rate",
+  "unit_cost",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "activity_section",
+   "fieldtype": "Section Break",
+   "label": "Activity"
+  },
+  {
+   "fieldname": "activity_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Activity Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cost_category",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Cost Category",
+   "options": "COST-01 Acquisition\nCOST-02 Consulting\nCOST-03 Support\nCOST-04 After-sales Care\nCOST-05 Email Marketing\nCOST-06 Loyalty",
+   "reqd": 1
+  },
+  {
+   "default": "Allocated (ABC)",
+   "fieldname": "cost_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Cost Type",
+   "options": "Allocated (ABC)\nDirect",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "is_active",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Is Active"
+  },
+  {
+   "fieldname": "column_break_period",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "effective_from",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "effective_to",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective To",
+   "reqd": 1
+  },
+  {
+   "fieldname": "driver_unit",
+   "fieldtype": "Data",
+   "label": "Driver Unit"
+  },
+  {
+   "depends_on": "eval:doc.cost_type=='Allocated (ABC)'",
+   "fieldname": "abc_section",
+   "fieldtype": "Section Break",
+   "label": "Cost Pool and Cost Driver"
+  },
+  {
+   "default": "0",
+   "fieldname": "cost_pool",
+   "fieldtype": "Currency",
+   "label": "Cost Pool (period)"
+  },
+  {
+   "default": "0",
+   "fieldname": "total_driver_quantity",
+   "fieldtype": "Float",
+   "label": "Total Driver Quantity (period)"
+  },
+  {
+   "fieldname": "column_break_rate",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Activity Rate = Cost Pool / Total Driver Quantity",
+   "fieldname": "unit_cost",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Unit Cost (Activity Rate)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-02 09:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "CellphoneS Customer 360",
+ "name": "C360 Cost Activity",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "C360 Customer Service",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "C360 Operations",
+   "select": 1
+  },
+  {
+   "read": 1,
+   "role": "C360 Marketing",
+   "select": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "effective_from",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "activity_name"
+}
