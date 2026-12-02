@@ -92,6 +92,22 @@ def _dependencies(source):
     return dependencies
 
 
+def _cost_dependencies(source):
+    # A4.5: customer costs follow the golden record so CLV and ABC totals are not lost.
+    if not frappe.db.exists("DocType", "C360 Customer Cost"):
+        return []
+    names = [
+        name for (name,) in frappe.db.get_values(
+            "C360 Customer Cost", {"customer": source}, "name", order_by="name", for_update=True,
+        )
+    ]
+    docs = [frappe.get_doc("C360 Customer Cost", name, for_update=True) for name in names]
+    for doc in docs:
+        doc.check_permission("read")
+        doc.check_permission("write")
+    return docs
+
+
 def _move(doc, customer):
     doc.customer = customer
     if doc.doctype == SOURCE_RECORD:
@@ -123,6 +139,7 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
     frappe.db.savepoint(savepoint)
     try:
         dependencies = _dependencies(original.name)
+        cost_docs = _cost_dependencies(original.name)
         additional_links = set(customer_crm_links(original)) - set(customer_crm_links(golden))
         if additional_links and not golden.has_permlevel_access_to("crm_links", permission_type="write"):
             frappe.throw(_("You cannot update CRM associations."), frappe.PermissionError)
@@ -145,6 +162,8 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
         for docs in dependencies.values():
             for doc in docs:
                 _move(doc, golden.name)
+        for doc in cost_docs:
+            _move(doc, golden.name)
     except Exception:
         frappe.db.rollback(save_point=savepoint)
         raise
@@ -154,4 +173,5 @@ def merge_customers(source, target, source_modified, target_modified, selected: 
         "archived_customer": original.name,
         "moved": {doctype: len(docs) for doctype, docs in dependencies.items()},
         "crm_links_added": len(additional_links),
+        "costs_moved": len(cost_docs),
     }

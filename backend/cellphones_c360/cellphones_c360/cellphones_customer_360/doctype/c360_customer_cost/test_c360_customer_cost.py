@@ -210,3 +210,103 @@ class TestCustomerCostABC(FrappeTestCase):
         self.assertEqual(summary["recent_costs"][0]["activity_name"], "TEST Tư vấn")
         report = api.get_customer_value_report("2031-06-30")
         self.assertIn(customer, [row["customer"] for row in report["items"]])
+
+
+class TestCustomerCostReview(FrappeTestCase):
+    """Independent review cases: orders not counted, time unit, merge and per-user visibility."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        frappe.set_user("Administrator")
+        settings = frappe.get_doc(SETTINGS)
+        settings.update({"gross_margin_percent": 10, "retention_years": 3, "observation_months": 12,
+                         "high_value_threshold": 5000000, "medium_value_threshold": 2000000})
+        settings.save()
+        cls.consult = make_activity("REVIEW Tư vấn", 3000000, 100)
+        cls.cac = make_direct("REVIEW CAC", "COST-01 Acquisition")
+
+    def setUp(self):
+        frappe.set_user("Administrator")
+
+    def _completed_order(self, customer, index, amount, days_ago=30):
+        _order(customer, f"R{customer}", index, days_ago, amount, "Completed", "Review phone", AS_OF)
+        name = frappe.db.get_value("Customer Order Item", {"product_code": f"AR{customer}-{index}".replace("AR", "A45-R")},
+                                   "parent")
+        return frappe.get_doc("Customer Order", name)
+
+    def test_unpaid_and_refunded_orders_are_not_counted(self):
+        customer = make_customer()
+        self._completed_order(customer, 1, 8000000)
+        refunded = self._completed_order(customer, 2, 5000000, 40)
+        refunded.payment_status = "Refunded"
+        refunded.save()
+        unpaid = frappe.get_doc({"doctype": "Customer Order", "customer": customer, "order_date": date(2031, 6, 1),
+                                 "sales_channel": "Store", "items": [{"product_name": "Unpaid", "quantity": 1,
+                                                                      "unit_price": 3000000}]}).insert()
+        unpaid.update({"order_status": "Confirmed", "payment_method": "COD", "fulfillment_method": "Pickup",
+                       "payment_status": "Unpaid"})
+        unpaid.save()
+        result = api.calculate_clv(customer, "2031-06-30")
+        self.assertEqual((result["total_orders"], result["total_revenue"]), (1, 8000000))
+
+    def test_observation_window_scales_to_one_year(self):
+        customer = make_customer()
+        self._completed_order(customer, 1, 8000000, 20)
+        add_cost(customer, self.consult.name, 10, posting=date(2031, 5, 1))  # 300,000 in the window
+        settings = frappe.get_doc(SETTINGS)
+        settings.observation_months = 6
+        settings.save()
+        result = api.calculate_clv(customer, "2031-06-30")
+        # 6-month window: one order and 300,000 cost are doubled to a yearly figure.
+        self.assertEqual((result["purchase_frequency"], result["annual_service_cost"]), (2, 600000))
+        self.assertEqual(result["clv"], (8000000 * 2 * 0.1 - 600000) * 3)
+
+    def test_cac_is_not_double_counted_and_orders_outside_window_ignored(self):
+        customer = make_customer()
+        self._completed_order(customer, 1, 8000000, 20)
+        _order(customer, f"R{customer}", 9, 500, 9000000, "Completed", "Old phone", AS_OF)
+        add_cost(customer, self.cac.name, 1, unit_cost=300000)
+        result = api.calculate_clv(customer, "2031-06-30")
+        self.assertEqual((result["acquisition_cost"], result["annual_service_cost"]), (300000, 0))
+        self.assertEqual((result["total_orders"], result["lifetime_revenue"]), (1, 17000000))
+
+    def test_costs_follow_customer_merge(self):
+        from cellphones_c360.api import merge
+        source, target = make_customer(), make_customer()
+        add_cost(source, self.consult.name, 2)
+        add_cost(source, self.cac.name, 1, unit_cost=200000, posting=date(2031, 2, 1))
+        sources = [frappe.get_doc("C360 Customer", name) for name in (source, target)]
+        result = merge.merge_customers(
+            source=source, target=target, source_modified=str(sources[0].modified),
+            target_modified=str(sources[1].modified), selected={}, reason="A45 review merge", verified=True)
+        self.assertEqual(result["costs_moved"], 2)
+        self.assertEqual(frappe.db.count(COST, {"customer": source}), 0)
+        self.assertEqual(frappe.db.count(COST, {"customer": target}), 2)
+        self.assertEqual(api.get_customer_value_summary(target, None, "2031-06-30")["clv"]["acquisition_cost"], 200000)
+        with self.assertRaises(frappe.ValidationError):
+            api.create_customer_cost(source, self.consult.name, 1, "2031-03-01")
+
+    def test_department_user_only_sees_own_costs(self):
+        customer = make_customer()
+        users = []
+        for role, tag in (("C360 Customer Service", "svc"), ("C360 Operations", "ops")):
+            email = f"a45.{tag}@a45.example.test"
+            if not frappe.db.exists("User", email):
+                frappe.get_doc({"doctype": "User", "email": email, "first_name": f"A45 {tag}",
+                                "send_welcome_email": 0, "roles": [{"role": role}]}).insert()
+            if not frappe.db.exists("User Permission", {"user": email, "allow": "C360 Customer", "for_value": customer}):
+                frappe.get_doc({"doctype": "User Permission", "user": email, "allow": "C360 Customer",
+                                "for_value": customer}).insert()
+            users.append(email)
+        self.addCleanup(frappe.set_user, "Administrator")
+        frappe.set_user(users[0])
+        created = api.create_customer_cost(customer, self.consult.name, 2, "2031-03-01")
+        self.assertEqual(created["total_cost"], 60000)
+        self.assertEqual(api.get_customer_costs(customer, "2031-01-01", "2031-06-30")["total"], 1)
+        frappe.set_user(users[1])
+        self.assertEqual(api.get_customer_costs(customer, "2031-01-01", "2031-06-30")["total"], 0)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc(COST, created["name"]).check_permission("read")
+        frappe.set_user("Administrator")
+        self.assertEqual(api.get_customer_costs(customer, "2031-01-01", "2031-06-30")["total"], 1)
