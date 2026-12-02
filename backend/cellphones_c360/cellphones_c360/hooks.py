@@ -135,6 +135,7 @@ app_license = "mit"
 # Permissions evaluated in scripted ways
 
 before_install = "cellphones_c360.permissions.install_roles"
+after_install = "cellphones_c360.patches.install_consultation_workflow.execute"
 before_migrate = "cellphones_c360.permissions.install_roles"
 c360_crm_roles = ["C360 Customer Service", "C360 Operations", "C360 Marketing"]
 
@@ -168,6 +169,9 @@ has_permission = {
 
 # Document Events
 # ---------------
+doc_events = {
+    "CRM Lead": {"validate": "cellphones_c360.api.consultation.validate_consultation_reference"},
+}
 # Hook on document methods and events
 
 # doc_events = {

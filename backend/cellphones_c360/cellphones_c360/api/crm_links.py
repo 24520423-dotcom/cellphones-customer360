@@ -96,6 +96,10 @@ def link_record(customer, doctype, record):
 
 @frappe.whitelist(methods=["POST"])
 def create_linked_lead(customer, doc: dict):
+    return _create_linked_lead(customer, doc)
+
+
+def _create_linked_lead(customer, doc, *, consultation_source=None):
     customer = _editable_customer(customer)
     writable = set(get_permitted_fields("CRM Lead", permission_type="create"))
     meta = frappe.get_meta("CRM Lead")
@@ -103,7 +107,14 @@ def create_linked_lead(customer, doc: dict):
         key: value for key, value in doc.items()
         if key in writable and meta.get_field(key) and not meta.get_field(key).read_only
     }
-    lead = frappe.get_doc({"doctype": "CRM Lead", **values}).insert()
+    if consultation_source:
+        values["custom_consultation_source"] = consultation_source
+    lead = frappe.get_doc({"doctype": "CRM Lead", **values})
+    if consultation_source:
+        lead.flags.c360_consultation_import = True
+    lead.insert()
+    if consultation_source:
+        customer.flags.c360_consultation_lead = lead.name
     _associate(customer, lead.doctype, lead.name)
     return {"name": lead.name}
 

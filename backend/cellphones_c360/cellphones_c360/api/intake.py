@@ -217,4 +217,9 @@ def resolve_record(source_document, customer, reason):
     record.reviewed_by = frappe.session.user
     record.reviewed_at = now_datetime()
     record.save()
-    return _result(record)
+    result = _result(record)
+    from cellphones_c360.api.consultation import complete_reviewed_consultation, is_wordpress_consultation
+
+    if is_wordpress_consultation(record):
+        result.update(complete_reviewed_consultation(record))
+    return result

@@ -97,10 +97,25 @@ class C360Customer(Document):
         for doctype, link in set(customer_crm_links(self)) - old_links:
             if doctype not in CRM_DOCTYPES:
                 frappe.throw(_("Only Contact, CRM Lead and CRM Deal can be linked here."))
-            if not any(frappe.has_permission(doctype, perm, doc=link) for perm in ("read", "select")):
+            if not any(frappe.has_permission(doctype, perm, doc=link) for perm in ("read", "select")) and not (
+                doctype == "CRM Lead" and self._is_new_consultation_link(link)
+            ):
                 frappe.throw(_("You cannot link this {0}.").format(_(doctype)), frappe.PermissionError)
 
         self.check_duplicate_customer()
+
+    def _is_new_consultation_link(self, lead_name):
+        # The consultation service can attach the Lead it just created to the
+        # verified source customer, even while the Lead is in the manager's queue.
+        if self.flags.c360_consultation_lead != lead_name:
+            return False
+        lead = frappe.db.get_value("CRM Lead", lead_name, ["owner", "custom_consultation_source"], as_dict=True)
+        if not lead or lead.owner != frappe.session.user or not lead.custom_consultation_source:
+            return False
+        source = frappe.db.get_value(
+            "C360 Source Record", lead.custom_consultation_source, ["customer", "processing_status"], as_dict=True,
+        )
+        return bool(source and source.customer == self.name and source.processing_status in ("Created", "Linked"))
 
     def check_duplicate_customer(self):
         if self.get("merged_into"):

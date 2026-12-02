@@ -1,6 +1,26 @@
 frappe.ui.form.on("C360 Source Record", {
 	refresh(frm) {
-		if (frm.is_new() || frm.doc.processing_status !== "Needs Review" || !frm.perm[0]?.write) {
+		if (frm.is_new() || !frm.perm[0]?.write) {
+			return;
+		}
+		const wordpressConsultation = frm.doc.source_channel === "Website"
+			&& /^wp:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(frm.doc.source_record_id)
+			&& frm.doc.custom_interested_product;
+		if (frm.doc.processing_status === "Linked" && wordpressConsultation) {
+			frm.add_custom_button(__("Process Consultation Lead"), async () => {
+				const { message } = await frappe.call({
+					method: "cellphones_c360.api.consultation.retry_linked",
+					args: { source_document: frm.doc.name },
+					freeze: true,
+				});
+				if (message?.consultation_lead) {
+					window.location.assign("/crm/leads/" + encodeURIComponent(message.consultation_lead));
+				} else {
+					frappe.show_alert({ message: __("Consultation Lead processed."), indicator: "green" });
+				}
+			});
+		}
+		if (frm.doc.processing_status !== "Needs Review") {
 			return;
 		}
 
@@ -21,7 +41,12 @@ frappe.ui.form.on("C360 Source Record", {
 					method: "cellphones_c360.api.intake.resolve_record",
 					args: { source_document: frm.doc.name, customer, reason },
 					freeze: true,
-				}).then(() => frm.reload_doc()),
+				}).then(({ message }) => {
+					if (message?.consultation_lead_status) {
+						frappe.show_alert({ message: __("Consultation Lead processed."), indicator: "green" });
+					}
+					return frm.reload_doc();
+				}),
 				__("Resolve Identity"),
 				__("Link Customer")
 			);
