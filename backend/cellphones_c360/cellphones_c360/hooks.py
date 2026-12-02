@@ -135,7 +135,10 @@ app_license = "mit"
 # Permissions evaluated in scripted ways
 
 before_install = "cellphones_c360.permissions.install_roles"
-after_install = "cellphones_c360.patches.install_consultation_workflow.execute"
+after_install = [
+    "cellphones_c360.patches.install_consultation_workflow.execute",
+    "cellphones_c360.patches.install_website_chat.execute",
+]
 before_migrate = "cellphones_c360.permissions.install_roles"
 c360_crm_roles = ["C360 Customer Service", "C360 Operations", "C360 Marketing"]
 

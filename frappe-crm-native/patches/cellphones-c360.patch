@@ -6247,3 +6247,279 @@ index c2b1efb..d5b8b79 100644
 -- 
 2.47.3
 
+From 96fa7bf2732a061c2c4f4bc4c141ed14950c815a Mon Sep 17 00:00:00 2001
+From: C360 Live Chat <c360-live-chat@example.test>
+Date: Wed, 2 Dec 2026 13:55:21 +0000
+Subject: [PATCH] feat: expose website and Messenger in native Inbox
+
+---
+ .../src/components/Layouts/AppSidebar.vue     |  4 +-
+ .../SocialInbox/ConversationActions.vue       | 10 +++--
+ .../SocialInbox/CustomerMessenger.vue         |  8 ++--
+ frontend/src/pages/Customer360Detail.vue      |  4 +-
+ frontend/src/pages/SocialInbox.vue            | 43 +++++++++++--------
+ 5 files changed, 41 insertions(+), 28 deletions(-)
+
+diff --git a/frontend/src/components/Layouts/AppSidebar.vue b/frontend/src/components/Layouts/AppSidebar.vue
+index d270e1f..4d0d246 100644
+--- a/frontend/src/components/Layouts/AppSidebar.vue
++++ b/frontend/src/components/Layouts/AppSidebar.vue
+@@ -330,8 +330,8 @@ const allViews = computed(() => {
+         to: { name: 'Customer360' },
+       },
+       ...(socialInboxAccess.data?.can_read ? [{
+-        label: 'Social Inbox',
+-        icon: 'lucide-messages-square',
++        label: 'Inbox',
++        icon: 'lucide-inbox',
+         key: 'SocialInbox',
+         to: { name: 'SocialInbox' },
+       }] : []),
+diff --git a/frontend/src/components/SocialInbox/ConversationActions.vue b/frontend/src/components/SocialInbox/ConversationActions.vue
+index 66f67ae..638c95b 100644
+--- a/frontend/src/components/SocialInbox/ConversationActions.vue
++++ b/frontend/src/components/SocialInbox/ConversationActions.vue
+@@ -23,7 +23,8 @@
+               </span>
+             </label>
+           </fieldset>
+-          <Checkbox v-model="verified" :label="__('I verified that this Messenger user matches the selected customer.')" />
++          <FormControl v-if="website" v-model="reason" type="textarea" :label="__('Verification reason')" :maxlength="1000" />
++          <Checkbox v-model="verified" :label="__('I verified that the requester matches the selected customer.')" />
+         </template>
+         <template v-else-if="action === 'lead'">
+           <FormControl v-model="firstName" :label="__('First name')" :required="true" :maxlength="100" />
+@@ -68,6 +69,8 @@ const customer = ref('')
+ const searchResult = ref([])
+ const searching = ref(false)
+ const verified = ref(false)
++const reason = ref('')
++const website = computed(() => props.conversation.channel === 'Website Live Chat')
+ const firstName = ref('')
+ const lastName = ref('')
+ const subject = ref('')
+@@ -77,7 +80,7 @@ const priority = ref('Medium')
+ const busy = ref(false)
+ const error = ref('')
+ const valid = computed(() => {
+-  if (props.action === 'link') return Boolean(customer.value && verified.value)
++  if (props.action === 'link') return Boolean(customer.value && verified.value && (!website.value || reason.value.trim()))
+   if (props.action === 'lead') return Boolean(firstName.value.trim())
+   return Boolean(subject.value.trim() && description.value.trim())
+ })
+@@ -87,6 +90,7 @@ watch(() => props.action, () => {
+   searchResult.value = []
+   customer.value = ''
+   verified.value = false
++  reason.value = ''
+   firstName.value = props.conversation.display_name || ''
+   lastName.value = ''
+   subject.value = ''
+@@ -126,7 +130,7 @@ async function submit() {
+   if (!valid.value || busy.value) return
+   const action = props.action
+   const actions = {
+-    link: ['link_customer', { customer: customer.value, verified: verified.value }],
++    link: ['link_customer', { customer: customer.value, verified: verified.value, verification_reason: reason.value.trim() }],
+     lead: ['create_lead', { first_name: firstName.value, last_name: lastName.value }],
+     ticket: ['create_support_ticket', {
+       subject: subject.value, description: description.value, ticket_type: category.value, priority: priority.value,
+diff --git a/frontend/src/components/SocialInbox/CustomerMessenger.vue b/frontend/src/components/SocialInbox/CustomerMessenger.vue
+index b3c6b3a..b751c64 100644
+--- a/frontend/src/components/SocialInbox/CustomerMessenger.vue
++++ b/frontend/src/components/SocialInbox/CustomerMessenger.vue
+@@ -4,8 +4,8 @@
+       {{ error }}
+       <Button :label="__('Retry')" @click="load(page)" />
+     </div>
+-    <p v-else-if="loading" class="text-sm text-ink-gray-5">{{ __('Loading Messenger interactions…') }}</p>
+-    <p v-else-if="!items.length" class="text-sm text-ink-gray-5">{{ __('No linked Messenger conversations.') }}</p>
++    <p v-else-if="loading" class="text-sm text-ink-gray-5">{{ __('Loading Inbox interactions…') }}</p>
++    <p v-else-if="!items.length" class="text-sm text-ink-gray-5">{{ __('No linked Inbox conversations.') }}</p>
+     <ul v-else class="divide-y divide-outline-gray-2 rounded-lg border border-outline-gray-2">
+       <li v-for="conversation in items" :key="conversation.name">
+         <RouterLink
+@@ -15,7 +15,7 @@
+           <Avatar size="sm" :label="conversationName(conversation, __)" />
+           <div class="min-w-0 flex-1">
+             <p class="truncate text-sm font-medium text-ink-gray-9">{{ conversationName(conversation, __) }}</p>
+-            <p class="truncate text-sm text-ink-gray-6">{{ conversation.last_message }}</p>
++            <p class="truncate text-sm text-ink-gray-6">{{ __(conversation.channel) }} · {{ conversation.last_message }}</p>
+           </div>
+           <Badge :label="__(conversation.status)" variant="subtle" />
+           <span class="text-xs text-ink-gray-5">{{ formatDateTime(conversation.last_message_at) }}</span>
+@@ -57,7 +57,7 @@ async function load(targetPage) {
+     items.value = result.items
+     more.value = result.has_more
+   } catch (err) {
+-    if (pending === request) error.value = customerError(err, 'Unable to load Messenger interactions.', __)
++    if (pending === request) error.value = customerError(err, 'Unable to load Inbox interactions.', __)
+   } finally {
+     if (pending === request) loading.value = false
+   }
+diff --git a/frontend/src/pages/Customer360Detail.vue b/frontend/src/pages/Customer360Detail.vue
+index f3125e9..d8f9b76 100644
+--- a/frontend/src/pages/Customer360Detail.vue
++++ b/frontend/src/pages/Customer360Detail.vue
+@@ -293,7 +293,7 @@
+       </div>
+
+       <CustomerMessenger
+-        v-if="activeTab === 'Messenger' && socialInboxAccess"
++        v-if="activeTab === 'Inbox' && socialInboxAccess"
+         :customer-id="customerId"
+       />
+
+@@ -412,7 +412,7 @@ const tabs = computed(() => [
+   ...(data.value?.can_read_orders ? ['Orders'] : []),
+   ...(data.value?.can_read_sales ? ['Leads & Deals'] : []),
+   ...(data.value?.can_read_tickets ? ['After-sales'] : []),
+-  ...(socialInboxAccess.value ? ['Messenger'] : []),
++  ...(socialInboxAccess.value ? ['Inbox'] : []),
+   'Timeline',
+ ])
+
+diff --git a/frontend/src/pages/SocialInbox.vue b/frontend/src/pages/SocialInbox.vue
+index d5b8b79..5df9928 100644
+--- a/frontend/src/pages/SocialInbox.vue
++++ b/frontend/src/pages/SocialInbox.vue
+@@ -1,7 +1,7 @@
+ <template>
+   <div class="flex h-full min-h-0 flex-col bg-surface-white">
+     <LayoutHeader>
+-      <template #left-header><h1 class="text-lg font-semibold text-ink-gray-9">{{ __('Social Inbox') }}</h1></template>
++      <template #left-header><h1 class="text-lg font-semibold text-ink-gray-9">{{ __('Inbox') }}</h1></template>
+       <template #right-header>
+         <Button icon-left="refresh-cw" :label="__('Refresh')" :loading="loadingList || loadingMessages" @click="refresh()" />
+       </template>
+@@ -23,7 +23,7 @@
+       >
+         <div class="space-y-2 border-b border-outline-gray-2 p-3">
+           <h2 class="text-base font-semibold text-ink-gray-9">{{ __('Conversations') }}</h2>
+-          <FormControl v-model="search" :aria-label="__('Search customers')" :placeholder="__('Search name or Messenger ID')" />
++          <FormControl v-model="search" :aria-label="__('Search customers')" :placeholder="__('Search name, phone or email')" />
+           <div class="grid grid-cols-2 gap-2">
+             <FormControl v-model="channel" type="select" :aria-label="__('Channel')" :options="channels" />
+             <FormControl v-model="statusFilter" type="select" :aria-label="__('Status')" :options="filterStatuses" />
+@@ -50,7 +50,7 @@
+                     <Badge v-if="item.unread_count" :label="String(item.unread_count)" variant="solid" />
+                   </div>
+                   <p class="truncate text-sm text-ink-gray-6">{{ item.last_message }}</p>
+-                  <p class="truncate text-xs text-ink-gray-5">{{ formatDateTime(item.last_message_at) }}</p>
++                  <p class="truncate text-xs text-ink-gray-5">{{ __(item.channel) }} · {{ formatDateTime(item.last_message_at) }}</p>
+                 </div>
+               </button>
+             </li>
+@@ -73,7 +73,7 @@
+             <Avatar size="md" :label="conversationName(conversation, __)" />
+             <div class="min-w-0 flex-1">
+               <h2 class="truncate text-sm font-semibold text-ink-gray-9">{{ conversationName(conversation, __) }}</h2>
+-              <p class="truncate text-xs text-ink-gray-6">{{ conversation.account_name }}</p>
++              <p class="truncate text-xs text-ink-gray-6">{{ __(conversation.channel) }} · {{ conversation.account_name }}</p>
+             </div>
+             <Badge :label="__(conversation.status)" variant="subtle" />
+             <Button class="xl:hidden" icon="panel-right" :aria-label="__('Customer Details')" @click="mobilePanel = 'details'" />
+@@ -97,7 +97,7 @@
+                 >
+                   <p v-if="message.content">{{ message.content }}</p>
+                   <p v-if="message.attachment_types">{{ __('Attachments') }} · {{ message.attachment_types }}</p>
+-                  <p v-if="!message.content && !message.attachment_types">{{ __('Unsupported Messenger message') }}</p>
++                  <p v-if="!message.content && !message.attachment_types">{{ __('Unsupported message') }}</p>
+                 </div>
+                 <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-gray-5">
+                   <span>{{ formatDateTime(message.sent_at) }}</span>
+@@ -111,11 +111,11 @@
+
+           <form class="space-y-2 border-t border-outline-gray-2 p-3" @submit.prevent="send">
+             <FormControl
+-              v-model="draft" type="textarea" :rows="2" :maxlength="2000" :disabled="!conversation.can_send || sending"
++              v-model="draft" type="textarea" :rows="2" :maxlength="website ? 1500 : 2000" :disabled="!conversation.can_send || sending"
+               :aria-label="__('Reply')" :placeholder="__('Write a reply…')"
+             />
+             <div class="flex items-center justify-between gap-3">
+-              <p v-if="!conversation.can_send" class="text-xs text-ink-gray-6">{{ __('Replies require an active Page and a customer message within the last 24 hours.') }}</p>
++              <p v-if="!conversation.can_send" class="text-xs text-ink-gray-6">{{ website ? __('Open this conversation and check that the website channel is active.') : __('Replies require an active Page and a customer message within the last 24 hours.') }}</p>
+               <Button class="ml-auto" type="submit" variant="solid" icon-left="send" :label="__('Send')" :loading="sending" :disabled="!conversation.can_send || !draft.trim()" />
+             </div>
+           </form>
+@@ -137,7 +137,11 @@
+             <Avatar :label="conversationName(conversation, __)" size="md" />
+             <div class="min-w-0 break-words text-sm">
+               <p class="font-medium text-ink-gray-9">{{ conversationName(conversation, __) }}</p>
+-              <p class="text-ink-gray-6">{{ conversation.channel }}</p>
++              <p class="text-ink-gray-6">{{ __(conversation.channel) }}</p>
++              <p v-if="conversation.contact_phone">{{ conversation.contact_phone }}</p>
++              <p v-if="conversation.contact_email">{{ conversation.contact_email }}</p>
++              <p v-if="conversation.interested_product">{{ conversation.interested_product }}</p>
++              <Badge v-if="conversation.identity_status === 'Needs Review'" :label="__('Needs Review')" variant="subtle" />
+             </div>
+           </div>
+           <Button v-if="conversation.can_fetch_profile" :label="__('Look up Messenger name')" :loading="changing" @click="change('refresh_profile')" />
+@@ -192,7 +196,7 @@ import { conversationName, socialRequest } from '@/components/SocialInbox/api'
+ const route = useRoute()
+ const router = useRouter()
+ const search = ref('')
+-const channel = ref('')
++const channel = ref(['Facebook Messenger', 'Website Live Chat'].includes(route.query.channel) ? route.query.channel : '')
+ const statusFilter = ref('')
+ const assigneeFilter = ref('')
+ const page = ref(1)
+@@ -215,9 +219,14 @@ const sending = ref(false)
+ const changing = ref(false)
+ const selected = computed(() => typeof route.query.conversation === 'string' ? route.query.conversation : '')
+ const options = values => values.map(value => ({ value, label: __(value) }))
+-const channels = [{ value: '', label: __('All channels') }, ...options(['Facebook Messenger'])]
+-const statuses = options(['Open', 'Pending', 'Resolved'])
+-const filterStatuses = [{ value: '', label: __('All statuses') }, ...statuses]
++const channels = [
++  { value: '', label: __('All Channels') },
++  { value: 'Facebook Messenger', label: __('Messenger') },
++  { value: 'Website Live Chat', label: __('Website') },
++]
++const website = computed(() => conversation.value?.channel === 'Website Live Chat')
++const statuses = computed(() => options(website.value ? ['New', 'Open', 'Resolved'] : ['Open', 'Pending', 'Resolved']))
++const filterStatuses = [{ value: '', label: __('All statuses') }, ...options(['New', 'Open', 'Pending', 'Resolved'])]
+ const assignees = computed(() => {
+   const people = new Map(employees.value.map(person => [person.name, person.full_name || person.name]))
+   const current = conversation.value?.assigned_to
+@@ -233,7 +242,7 @@ const assigneeFilters = computed(() => [
+   ...employees.value.map(person => ({ value: person.name, label: person.full_name || person.name })),
+ ])
+ const deliveryLabels = {
+-  Received: 'Received', Sending: 'Sending…', Sent: 'Sent to Messenger', Failed: 'Send failed',
++  Received: 'Received', Sending: 'Sending…', Sent: 'Sent', Failed: 'Send failed',
+   Unknown: 'Delivery unconfirmed',
+ }
+ let listRequest = 0
+@@ -270,7 +279,7 @@ function open(name) {
+   if (selected.value === name) {
+     loadConversation({ jump: true })
+   } else {
+-    router.replace({ query: { conversation: name } })
++    router.replace({ query: { conversation: name, channel: channel.value || undefined } })
+   }
+ }
+
+@@ -412,11 +421,11 @@ async function send() {
+     if (selected.value !== name) return
+     draftAttempt = null
+     if (result.delivery_status === 'Failed') {
+-      error.value = result.failure ? failureText(result.failure) : __('Messenger rejected this reply.')
++      error.value = result.failure ? failureText(result.failure) : __('This reply was rejected.')
+     } else {
+       draft.value = ''
+       if (result.delivery_status === 'Unknown' || result.delivery_status === 'Sending') {
+-        notice.value = result.failure ? failureText(result.failure) : __('Delivery is unconfirmed. Check Messenger before sending again.')
++        notice.value = result.failure ? failureText(result.failure) : __('Delivery is unconfirmed. Check the channel before sending again.')
+       }
+     }
+     await loadList()
+@@ -457,7 +466,7 @@ onMounted(async () => {
+     const access = await socialRequest('get_access', { include_employees: 1 })
+     employees.value = access.employees
+   } catch (err) {
+-    showError(err, 'Unable to load Social Inbox permissions.')
++    showError(err, 'Unable to load Inbox permissions.')
+   }
+ })
+ onUnmounted(() => {

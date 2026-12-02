@@ -222,4 +222,8 @@ def resolve_record(source_document, customer, reason):
 
     if is_wordpress_consultation(record):
         result.update(complete_reviewed_consultation(record))
+    elif (record.source_record_id or "").startswith("website-chat:"):
+        from cellphones_c360.social.website import sync_intake_link
+
+        sync_intake_link(record)
     return result

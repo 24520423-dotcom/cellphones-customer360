@@ -14,12 +14,15 @@ from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer
     lock_customer_identity_writes,
 )
 from cellphones_c360.permissions import CUSTOMER, MANAGEMENT_ROLES, SERVICE, TICKET
+from cellphones_c360.social import website
 from cellphones_c360.social.messenger import (
-    ACCOUNT, CHANNEL, CONVERSATION, MAX_TEXT, MESSAGE, STATUSES, GraphError, digest,
+    ACCOUNT, CHANNEL, CONVERSATION, MAX_TEXT, MESSAGE, STATUSES as MESSENGER_STATUSES, GraphError, digest,
     fetch_profile, graph, open_reply_window,
 )
 
 LEAD = "CRM Lead"
+CHANNEL_STATUSES = {CHANNEL: MESSENGER_STATUSES, website.CHANNEL: website.STATUSES}
+STATUSES = set().union(*CHANNEL_STATUSES.values())
 PAGE_SIZE = 30
 SUMMARY_FIELDS = (
     "name", "social_account", "external_sender_id", "display_name", "assigned_to",
@@ -42,7 +45,7 @@ def _access(user=None):
 def _require_access():
     manager, allowed = _access()
     if not allowed:
-        frappe.throw(_("You do not have access to Social Inbox."), frappe.PermissionError)
+        frappe.throw(_("You do not have access to Inbox."), frappe.PermissionError)
     return manager
 
 
@@ -62,12 +65,14 @@ def _conversation(name, *, lock=False):
 
 def _summary(row, accounts):
     account = accounts.get(row.social_account) or {}
+    channel = account.get("channel") or CHANNEL
     return {
         **{key: row.get(key) for key in SUMMARY_FIELDS},
+        "external_sender_id": row.external_sender_id if channel == CHANNEL else None,
         "last_message_at": iso_timestamp(row.last_message_at),
         "account_name": account.get("account_name"),
         "is_simulation": bool(account.get("is_simulation")),
-        "channel": CHANNEL,
+        "channel": channel,
     }
 
 
@@ -75,13 +80,13 @@ def _summaries(rows):
     names = {row.social_account for row in rows}
     accounts = {
         row.name: row for row in frappe.get_all(
-            ACCOUNT, filters={"name": ("in", sorted(names))}, fields=["name", "account_name", "is_simulation"],
+            ACCOUNT, filters={"name": ("in", sorted(names))}, fields=["name", "account_name", "is_simulation", "channel"],
         )
     } if names else {}
     return [_summary(row, accounts) for row in rows]
 
 
-def _list(page, manager, *, customer=None, status=None, assigned_to=None, search=None):
+def _list(page, manager, *, customer=None, status=None, assigned_to=None, search=None, channel=None):
     table = frappe.qb.DocType(CONVERSATION)
     query = frappe.qb.from_(table).select(*(table[field] for field in SUMMARY_FIELDS))
     assigned = Coalesce(table.assigned_to, "")
@@ -93,8 +98,14 @@ def _list(page, manager, *, customer=None, status=None, assigned_to=None, search
         query = query.where(table.customer == customer)
     if status:
         query = query.where(table.status == status)
+    if channel:
+        accounts = frappe.get_all(ACCOUNT, filters={"channel": channel}, pluck="name")
+        if not accounts:
+            return {"items": [], "has_more": False}
+        query = query.where(table.social_account.isin(accounts))
     if search:
-        match = table.display_name.like(search) | table.external_sender_id.like(search)
+        match = (table.display_name.like(search) | table.external_sender_id.like(search)
+                 | table.contact_phone.like(search) | table.contact_email.like(search))
         if frappe.has_permission(CUSTOMER, "read"):
             readable = set(get_permitted_fields(CUSTOMER, permission_type="read"))
             fields = [field for field in ("name", "customer_name") if field in readable]
@@ -130,18 +141,29 @@ def _linked_customer(doc):
 def _detail(doc, account):
     customer = _linked_customer(doc)
     lead = visible_doc(LEAD, doc.lead) if doc.lead else None
+    web = account.channel == website.CHANNEL
+    identity = frappe.db.get_value("C360 Source Record", doc.intake_record, "processing_status") if web and doc.intake_record else None
+    active = account.is_active and not account.is_simulation
     return {
         **_summary(doc, {account.name: account}),
         "customer": {"name": customer.name, "display_name": customer.get("customer_name")} if customer else None,
         "lead": lead.name if lead else None,
-        "can_link": bool(frappe.has_permission(CUSTOMER, "read") and (not doc.customer or customer)),
+        "identity_status": identity,
+        "contact_phone": doc.contact_phone if web else None,
+        "contact_email": doc.contact_email if web else None,
+        "interested_product": doc.interested_product if web else None,
+        "can_link": bool(frappe.has_permission(CUSTOMER, "read") and (
+            (identity == "Needs Review" and frappe.has_permission("C360 Source Record", "write"))
+            if web else (not doc.customer or customer)
+        )),
         "can_create_lead": bool(
             not doc.lead and frappe.has_permission(LEAD, "create")
+            and (not web or customer)
             and (not doc.customer or (customer and can_link(customer)))
         ),
         "can_create_ticket": bool(customer and frappe.has_permission(TICKET, "create")),
-        "can_send": bool(account.is_active and not account.is_simulation and open_reply_window(doc.last_inbound_at)),
-        "can_fetch_profile": bool(account.is_active and not account.is_simulation and not doc.display_name),
+        "can_send": bool(active and (doc.status != "Resolved" if web else open_reply_window(doc.last_inbound_at))),
+        "can_fetch_profile": bool(not web and active and not doc.display_name),
         "received_count": doc.received_count,
     }
 
@@ -181,12 +203,12 @@ def get_access(include_employees=0):
 @frappe.whitelist(methods=["GET"])
 def get_conversations(search="", channel="", status="", assigned_to="", page=1):
     manager = _require_access()
-    if (channel and channel != CHANNEL) or (status and status not in STATUSES):
-        frappe.throw(_("Invalid Social Inbox filter."))
+    if (channel and channel not in CHANNEL_STATUSES) or (status and status not in STATUSES):
+        frappe.throw(_("Invalid Inbox filter."))
     if not manager and assigned_to not in ("", "unassigned", frappe.session.user):
         frappe.throw(_("Choose an available assignee."))
     keyword = f"%{search.strip()[:140]}%" if isinstance(search, str) and search.strip() else None
-    return _list(page, manager, status=status, assigned_to=assigned_to, search=keyword)
+    return _list(page, manager, status=status, assigned_to=assigned_to, search=keyword, channel=channel)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -227,27 +249,36 @@ def assign_conversation(conversation, assigned_to=""):
     if not manager and assigned_to not in ("", frappe.session.user):
         frappe.throw(_("You can only assign this conversation to yourself."), frappe.PermissionError)
     if assigned_to and not any(row.name == assigned_to for row in _employees(manager)):
-        frappe.throw(_("Choose an active Social Inbox employee."))
-    frappe.db.set_value(CONVERSATION, doc.name, "assigned_to", assigned_to or None)
+        frappe.throw(_("Choose an active Inbox employee."))
+    values = {"assigned_to": assigned_to or None}
+    if assigned_to and doc.status == "New":
+        values["status"] = "Open"
+    frappe.db.set_value(CONVERSATION, doc.name, values)
     return {"assigned_to": assigned_to}
 
 
 @frappe.whitelist(methods=["POST"])
 def update_status(conversation, status):
     doc = _conversation(conversation, lock=True)
-    if status not in STATUSES:
-        frappe.throw(_("Choose Open, Pending or Resolved."))
+    channel = frappe.db.get_value(ACCOUNT, doc.social_account, "channel")
+    if status not in CHANNEL_STATUSES.get(channel, ()):
+        frappe.throw(_("Choose a status available for this channel."))
     frappe.db.set_value(CONVERSATION, doc.name, "status", status)
     return {"status": status}
 
 
 @frappe.whitelist(methods=["POST"])
-def link_customer(conversation, customer, verified: bool = False):
+def link_customer(conversation, customer, verified: bool = False, verification_reason=""):
     _require_access()
     if verified is not True:
         frappe.throw(_("Confirm the customer's identity before linking."))
     lock_customer_identity_writes()
     doc = _conversation(conversation, lock=True)
+    if frappe.db.get_value(ACCOUNT, doc.social_account, "channel") == website.CHANNEL:
+        from cellphones_c360.api.intake import resolve_record
+
+        resolve_record(doc.intake_record, customer, _text(verification_reason, 1000))
+        return {"customer": customer}
     if doc.customer and not _linked_customer(doc):
         frappe.throw(_("You cannot change this customer link."), frappe.PermissionError)
     target = get_scoped_document(CUSTOMER, customer, for_update=True)
@@ -270,13 +301,19 @@ def create_lead(conversation, first_name, last_name=""):
     if doc.lead:
         lead = visible_doc(LEAD, doc.lead)
         return {"name": lead.name if lead else None}
+    web = frappe.db.get_value(ACCOUNT, doc.social_account, "channel") == website.CHANNEL
+    if web and not doc.customer:
+        frappe.throw(_("Verify the customer before creating a website Lead."))
+    origin = "Website" if web else CHANNEL
     fields = {
         "first_name": _text(first_name, 100),
         "last_name": _text(last_name, 100) if last_name else "",
-        "source": CHANNEL,
+        "source": origin,
     }
-    if not frappe.db.exists("CRM Lead Source", CHANNEL):
-        frappe.get_doc({"doctype": "CRM Lead Source", "source_name": CHANNEL}).insert(
+    if web:
+        fields.update(lead_owner=frappe.session.user, email=doc.contact_email, mobile_no=doc.contact_phone)
+    if not frappe.db.exists("CRM Lead Source", origin):
+        frappe.get_doc({"doctype": "CRM Lead Source", "source_name": origin}).insert(
             ignore_permissions=True, ignore_if_duplicate=True,
         )
     if doc.customer:
@@ -318,6 +355,8 @@ def get_customer_interactions(customer, page=1):
 @frappe.whitelist(methods=["POST"])
 def refresh_profile(conversation):
     doc = _conversation(conversation)
+    if frappe.db.get_value(ACCOUNT, doc.social_account, "channel") != CHANNEL:
+        return {"display_name": doc.display_name}
     cache = frappe.cache()
     key = f"social-profile:{doc.name}"
     if doc.display_name or cache.get_value(key):
@@ -335,6 +374,9 @@ def check_connection(account):
     account.check_permission("write")
     if not account.is_active or account.is_simulation:
         return {"status": account.connection_status}
+    if account.channel == website.CHANNEL:
+        key = frappe.conf.get("c360_chat_secret")
+        return {"status": "Configured" if isinstance(key, str) and len(key) >= 40 else "Error"}
     result = {}
     try:
         profile = graph(account, "GET", f"{account.page_id}/messenger_profile", params={"fields": "get_started"})
@@ -363,6 +405,12 @@ def send_message(conversation, content, request_id):
         return _message(previous)
 
     account = frappe.get_doc(ACCOUNT, doc.social_account)
+    if account.channel == website.CHANNEL:
+        if not account.is_active or doc.status == "Resolved":
+            frappe.throw(_("Open the website conversation before replying."))
+        website.append_text(doc, name, _text(content, website.MAX_TEXT), inbound=False)
+        return _message(frappe.db.get_value(MESSAGE, name, MESSAGE_FIELDS, as_dict=True))
+
     if not account.is_active or account.is_simulation:
         frappe.throw(_("This Messenger account cannot send messages."))
     if not open_reply_window(doc.last_inbound_at):

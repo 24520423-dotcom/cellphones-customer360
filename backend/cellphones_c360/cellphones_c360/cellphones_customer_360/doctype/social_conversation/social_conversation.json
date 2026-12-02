@@ -9,6 +9,10 @@
     "social_account",
     "external_sender_id",
     "display_name",
+    "contact_phone",
+    "contact_email",
+    "interested_product",
+    "intake_record",
     "customer",
     "lead",
     "assigned_to",
@@ -63,7 +67,7 @@
       "fieldname": "status",
       "label": "Status",
       "fieldtype": "Select",
-      "options": "Open\nPending\nResolved",
+      "options": "New\nOpen\nPending\nResolved",
       "default": "Open",
       "reqd": 1
     },
@@ -97,6 +101,32 @@
       "default": "0",
       "non_negative": 1,
       "hidden": 1
+    },
+    {
+      "fieldname": "contact_phone",
+      "fieldtype": "Data",
+      "label": "Contact Phone",
+      "read_only": 1
+    },
+    {
+      "fieldname": "contact_email",
+      "fieldtype": "Data",
+      "label": "Contact Email",
+      "read_only": 1
+    },
+    {
+      "fieldname": "interested_product",
+      "fieldtype": "Data",
+      "label": "Interested Product",
+      "read_only": 1
+    },
+    {
+      "fieldname": "intake_record",
+      "fieldtype": "Link",
+      "label": "Customer Intake",
+      "options": "C360 Source Record",
+      "read_only": 1,
+      "unique": 1
     }
   ],
   "modified": "2026-12-01 12:00:00.000000",

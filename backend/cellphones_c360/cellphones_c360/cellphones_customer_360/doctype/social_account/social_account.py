@@ -3,10 +3,16 @@ from frappe import _
 from frappe.model.document import Document
 
 from cellphones_c360.social.messenger import GRAPH_VERSION, PAGE_ID
+from cellphones_c360.social.website import ACCOUNT_KEY, CHANNEL as WEBSITE_CHANNEL
 
 
 class SocialAccount(Document):
     def validate(self):
+        if self.channel == WEBSITE_CHANNEL:
+            if self.page_id != ACCOUNT_KEY or self.is_simulation:
+                frappe.throw(_("Use the C360 Mobile website account ID."))
+            self.connection_status = "Configured" if self.is_active else "Disabled"
+            return
         if not PAGE_ID.fullmatch(self.page_id or ""):
             frappe.throw(_("Enter the numeric Facebook Page ID."))
         if not GRAPH_VERSION.fullmatch(self.graph_version or ""):
