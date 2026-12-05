@@ -44,6 +44,21 @@ WOOCOMMERCE_SOURCE_FIELDS = (
 
 
 class CustomerOrder(Document):
+    def _save(self, ignore_permissions=None, ignore_version=None):
+        if self.get("payment_status") != "Refunded":
+            return super()._save(ignore_permissions, ignore_version)
+        # The on_update hook reverses the ledger after the document write.
+        # Keep the order and its children atomic even for callers that catch save errors.
+        savepoint = "c360_refund_order"
+        frappe.db.savepoint(savepoint)
+        try:
+            return super()._save(ignore_permissions, ignore_version)
+        except frappe.QueryDeadlockError:
+            raise
+        except Exception:
+            frappe.db.rollback(save_point=savepoint)
+            raise
+
     def check_if_latest(self):
         lock_customer_identity_writes()
         super().check_if_latest()

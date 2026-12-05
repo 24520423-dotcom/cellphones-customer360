@@ -14,6 +14,7 @@ CUSTOMER_FIELDS = (
     "loyalty_points_earned", "loyalty_points_redeemed", "loyalty_last_updated",
 )
 TIERS = ("Member", "Silver", "Gold", "Platinum")
+TRANSACTION_TYPES = ("Earn", "Redeem", "Reverse Earn")
 DEFAULTS = {
     "enable_loyalty": 1,
     "spending_per_point": 10000,
@@ -74,6 +75,11 @@ def calculate_earned_points(eligible_amount, settings):
 
 def calculate_membership_tier(total_spending, settings):
     return TIERS[sum(total_spending >= threshold for threshold in thresholds(settings))]
+
+
+def points_breakdown(balance):
+    balance = balance or 0
+    return {"available_points": max(0, balance), "points_debt": max(0, -balance)}
 
 
 def membership_progress(customer, settings):

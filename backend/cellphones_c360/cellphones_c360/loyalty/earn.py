@@ -10,11 +10,12 @@ from cellphones_c360.permissions import CUSTOMER, ORDER
 
 from .policy import (
     SETTINGS, TRANSACTION, amount, calculate_earned_points, calculate_membership_tier, is_active_customer,
+    points_breakdown,
 )
 from .records import insert_record
 
 _ORDER_REFERENCE = re.compile(r"woocommerce:[1-9][0-9]*")
-_EARN_FIELDS = ("name", "customer", "reference_order", "points", "eligible_amount", "transaction_date")
+_EARN_FIELDS = ("name", "customer", "reference_order", "points", "eligible_amount", "transaction_date", "idempotency_key")
 _TRIGGER_FIELDS = (
     "order_status", "payment_status", "customer", "total_amount",
     "loyalty_merchandise_discount", "loyalty_woocommerce_net",
@@ -47,6 +48,8 @@ def eligibility(order, customer, settings):
         return None, _("The order needs an active, unmerged Customer 360 profile.")
     if not is_confirmed_purchase(order):
         return None, _("The order must be completed and fully paid.")
+    if order.get("woocommerce_payment_status") == "Refunded":
+        return None, _("WooCommerce reports a refund. Review the payment in CRM.")
     try:
         eligible = calculate_eligible_amount(order)
     except ValueError:
@@ -63,17 +66,30 @@ def previous_earn(order, lock=False):
     if not key:
         return None
     return frappe.db.get_value(
-        TRANSACTION, {"idempotency_key": key}, _EARN_FIELDS, as_dict=True, for_update=lock,
+        TRANSACTION, {"idempotency_key": key, "transaction_type": "Earn"}, _EARN_FIELDS, as_dict=True, for_update=lock,
     )
 
 
-def earn_result(order, customer, status, *, eligible=None, entry=None, reason=None):
+def previous_reversal(entry, lock=False):
+    return frappe.db.get_value(
+        TRANSACTION, {"idempotency_key": "REVERSE:" + entry.idempotency_key, "transaction_type": "Reverse Earn"},
+        (*_EARN_FIELDS, "description"), as_dict=True, for_update=lock,
+    )
+
+
+def earn_result(order, customer, status, *, eligible=None, entry=None, reversal=None, reason=None):
     customer = customer or {}
     return {
         "status": status, "reason": reason, "order_id": order.name, "customer_id": order.customer,
         "eligible_amount": entry.eligible_amount if entry else eligible,
         "points_earned": entry.points if entry else None,
+        "points_reversed": -reversal.points if reversal else None,
+        "reversed_amount": -reversal.eligible_amount if reversal else None,
+        "reversal_id": reversal.name if reversal else None,
+        "reversed_at": reversal.transaction_date if reversal else None,
+        "reversal_reason": reversal.description if reversal else None,
         "current_balance": customer.get("loyalty_points") or 0,
+        **points_breakdown(customer.get("loyalty_points")),
         "total_eligible_spending": customer.get("loyalty_total_spending") or 0,
         "membership_tier": customer.get("membership_tier") or "Member",
         "transaction_id": entry.name if entry else None,
@@ -94,7 +110,15 @@ def read_customer(order, lock=False):
 def order_status(order, customer):
     entry = previous_earn(order)
     if entry:
+        reversal = previous_reversal(entry)
+        if reversal:
+            return earn_result(order, customer, "Reversed", entry=entry, reversal=reversal)
+        if order.payment_status == "Refunded":
+            return earn_result(order, customer, "Reversal Pending", entry=entry,
+                               reason=_("A full refund was recorded. Review the original earn before retrying."))
         return earn_result(order, customer, "Already Processed", entry=entry)
+    if order.payment_status == "Refunded":
+        return earn_result(order, customer, "Not Eligible", reason=_("This order did not earn Loyalty points."))
     eligible, reason = eligibility(order, customer, frappe.get_single(SETTINGS))
     if reason:
         return earn_result(order, customer, "Not Eligible", reason=reason)
@@ -104,6 +128,8 @@ def order_status(order, customer):
 
 
 def process_order(order):
+    if order.payment_status == "Refunded":
+        return order_status(order, read_customer(order))
     # Callers hold the project identity lock before the order row. This keeps
     # order changes and customer merges in the same lock order.
     savepoint = "c360_loyalty_earn"
@@ -155,10 +181,66 @@ def process_order(order):
         return earn_result(order, read_customer(order), "Error", reason=_("Loyalty processing failed. Try again."))
 
 
+def reverse_order(order):
+    if order.payment_status != "Refunded":
+        frappe.throw(_("Record the full refund in CRM before reversing Loyalty points."))
+
+    customer = read_customer(order, lock=True)
+    entry = previous_earn(order, lock=True)
+    if not entry:
+        return earn_result(order, customer, "Not Eligible", reason=_("This order did not earn Loyalty points."))
+    reversal = previous_reversal(entry, lock=True)
+    if reversal:
+        return earn_result(order, customer, "Reversed", entry=entry, reversal=reversal)
+    if not customer or entry.customer != customer.name or entry.reference_order != order.name:
+        frappe.throw(_("The original Loyalty transaction does not match this order and customer."))
+
+    balance = customer.loyalty_points or 0
+    eligible = amount(entry.eligible_amount)
+    spending = amount(customer.loyalty_total_spending) - eligible
+    if spending < 0:
+        frappe.throw(_("The customer's Loyalty spending does not cover the original transaction. Reconcile the ledger before retrying."))
+    tier = calculate_membership_tier(spending, frappe.get_single(SETTINGS))
+    now = now_datetime()
+    savepoint = "c360_loyalty_reverse"
+    message_count = len(frappe.local.message_log or ())
+    frappe.db.savepoint(savepoint)
+    try:
+        reversal = insert_record(
+            TRANSACTION, customer=customer.name, transaction_type="Reverse Earn", reference_order=order.name,
+            original_earn=entry.name, points=-entry.points, balance_before=balance, balance_after=balance - entry.points,
+            eligible_amount=-eligible, transaction_date=now, idempotency_key="REVERSE:" + entry.idempotency_key,
+            membership_tier_after=tier, performed_by=frappe.session.user, description="Full refund recorded in CRM",
+        )
+        updated = {
+            "loyalty_points": balance - entry.points,
+            "loyalty_total_spending": spending,
+            "membership_tier": tier,
+            "loyalty_last_updated": now,
+        }
+        frappe.db.set_value(CUSTOMER, customer.name, updated)
+        customer.update(updated)
+        return earn_result(order, customer, "Reversed", entry=entry, reversal=reversal)
+    except frappe.QueryDeadlockError:
+        raise
+    except Exception:
+        frappe.db.rollback(save_point=savepoint)
+        if frappe.local.message_log:
+            del frappe.local.message_log[message_count:]
+        frappe.logger("c360_loyalty", allow_site=True).exception("Could not reverse Loyalty Earn for %s", order.name)
+        frappe.throw(_("Loyalty points could not be reversed. Retry the refund after resolving the Loyalty error."))
+
+
 def on_order_update(doc, method=None):
-    if not doc.meta.has_field("loyalty_processing_error") or doc.flags.merging_customer or not is_confirmed_purchase(doc):
+    if not doc.meta.has_field("loyalty_processing_error") or doc.flags.merging_customer:
         return
-    if doc.get_doc_before_save() is not None and not any(doc.has_value_changed(field) for field in _TRIGGER_FIELDS):
+    previous = doc.get_doc_before_save()
+    if doc.payment_status == "Refunded" and previous and previous.payment_status == "Paid":
+        reverse_order(doc)
+        return
+    if not is_confirmed_purchase(doc):
+        return
+    if previous is not None and not any(doc.has_value_changed(field) for field in _TRIGGER_FIELDS):
         return
     order = frappe.get_doc(ORDER, doc.name, for_update=True)
     process_order(order)

@@ -7,8 +7,8 @@ from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer
 from cellphones_c360.loyalty import earn, queries, redeem
 from cellphones_c360.loyalty.access import capabilities, readable_customer_fields, require, scoped_customer
 from cellphones_c360.loyalty.policy import (
-    CUSTOMER_FIELDS, DEFAULTS, REWARD, REWARD_FIELDS, SETTINGS, TIERS, VOUCHER,
-    is_active_customer, membership_progress, reward_unavailable,
+    CUSTOMER_FIELDS, DEFAULTS, REWARD, REWARD_FIELDS, SETTINGS, TIERS, TRANSACTION_TYPES, VOUCHER,
+    is_active_customer, membership_progress, points_breakdown, reward_unavailable,
 )
 from cellphones_c360.permissions import ORDER
 
@@ -42,6 +42,8 @@ def get_customer_loyalty(customer_id: str):
     active = is_active_customer(customer)
     return {
         **{field: customer.get(field) for field in CUSTOMER_FIELDS},
+        **points_breakdown(customer.loyalty_points),
+        "loyalty_points_reversed": queries.reversed_points(customer.name),
         "membership_tier": customer.get("membership_tier") or "Member",
         "customer": customer.name,
         "customer_name": customer.customer_name,
@@ -79,7 +81,7 @@ def get_loyalty_transactions(
     require()
     if customer:
         scoped_customer(customer)
-    if transaction_type not in ("", "Earn", "Redeem"):
+    if transaction_type and transaction_type not in TRANSACTION_TYPES:
         frappe.throw(_("Invalid Loyalty transaction type."))
     start, end = queries.date_range(from_date, to_date)
     return queries.transactions(customer, transaction_type, search, start, end, page, capabilities()["canRedeem"])
@@ -190,7 +192,7 @@ def get_eligible_rewards(request_id: str, page: int = 1):
         reason = reward_unavailable(reward, customer, count) if enabled else _("Loyalty is disabled.")
         reward.update(eligible=not reason, reason=reason, fingerprint=redeem.reward_fingerprint(request, reward))
     result.update(customer=customer.name, membership_tier=customer.membership_tier or "Member",
-                  customer_name=customer.customer_name, available_points=customer.loyalty_points or 0)
+                  customer_name=customer.customer_name, **points_breakdown(customer.loyalty_points))
     return result
 
 
@@ -230,7 +232,7 @@ def get_order_loyalty_status(order_id: str):
         frappe.throw(_("The requested record is unavailable."), frappe.DoesNotExistError)
     return {
         **earn.order_status(order, customer),
-        "can_retry": capabilities()["canRetry"],
+        "can_retry": capabilities()["canRetry"] and (order.payment_status != "Refunded" or order.has_permission("write")),
     }
 
 
@@ -240,4 +242,7 @@ def process_order_loyalty(order_id: str):
     lock_customer_identity_writes()
     order = get_scoped_document(ORDER, order_id, for_update=True)
     order_customer(order, lock=True)
+    if order.payment_status == "Refunded":
+        order.check_permission("write")
+        return earn.reverse_order(order)
     return earn.process_order(order)

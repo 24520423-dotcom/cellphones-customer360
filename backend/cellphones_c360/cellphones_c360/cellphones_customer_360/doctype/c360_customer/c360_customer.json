@@ -161,7 +161,7 @@
   },
   {
    "fieldname": "loyalty_points",
-   "label": "Available Points",
+   "label": "Points Balance",
    "fieldtype": "Int",
    "default": "0",
    "read_only": 1,
@@ -211,7 +211,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-29 22:45:00.000000",
+ "modified": "2026-12-05 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "CellphoneS Customer 360",
  "name": "C360 Customer",

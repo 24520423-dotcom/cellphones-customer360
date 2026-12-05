@@ -9516,3 +9516,253 @@ index 44dfe32..e919687 100644
    }
    const departmentRoutes = isLoggedIn && isCrmUser() && departmentPages[getUserRole()]
    if (departmentRoutes) {
+
+From 56f94b867c6255e13c62689bdf9929c4d4c1ed14 Mon Sep 17 00:00:00 2001
+From: CellphoneS C360 <release@example.test>
+Date: Sat, 5 Dec 2026 08:32:42 +0000
+Subject: [PATCH] feat: show Loyalty refund balances and history in CRM
+
+---
+ .../Customer360/analyticsPresentation.js      |  6 +++--
+ .../components/Loyalty/CustomerLoyalty.vue    |  9 ++++---
+ .../components/Loyalty/LoyaltyAnalytics.vue   | 17 +++++++-----
+ .../src/components/Loyalty/LoyaltyRecords.vue |  2 ++
+ .../components/Loyalty/LoyaltySettings.vue    |  2 +-
+ .../components/Loyalty/RedeemPointsDialog.vue |  3 +++
+ frontend/src/pages/Loyalty.vue                | 16 ++++++-----
+ .../unit/loyaltyRefundPresentation.test.js    | 27 +++++++++++++++++++
+ 8 files changed, 64 insertions(+), 18 deletions(-)
+ create mode 100644 frontend/tests/unit/loyaltyRefundPresentation.test.js
+
+diff --git a/frontend/src/components/Customer360/analyticsPresentation.js b/frontend/src/components/Customer360/analyticsPresentation.js
+index a9bc155..f9ac6da 100755
+--- a/frontend/src/components/Customer360/analyticsPresentation.js
++++ b/frontend/src/components/Customer360/analyticsPresentation.js
+@@ -62,13 +62,15 @@ function loyalty(data) {
+   return [{
+     title: 'Loyalty balances',
+     note: 'Balances and tiers are as of the selected end date or today, whichever comes first.',
+-    cards: [['Loyalty member profiles', s.total_members], ['Points balance', s.available_points],
++    cards: [['Loyalty member profiles', s.total_members], ['Points balance', s.net_points],
++      ['Available points', s.available_points], ['Points debt', s.points_debt], money('Net Loyalty spending', s.eligible_spending),
+       ['Active vouchers', s.active_vouchers], ['Expired vouchers', s.expired_vouchers]],
+     charts: [['Membership tiers', series(s.tiers)]],
+   }, {
+     title: 'Loyalty activity in period',
+     cards: [['Members with a transaction', p.active_members], ['Points earned', p.earned_points],
+-      ['Points redeemed', p.redeemed_points], ['Rewards redeemed', p.redemption_count]],
++      ['Points redeemed', p.redeemed_points], ['Points reversed', p.reversed_points], ['Net points movement', p.net_points],
++      money('Net Loyalty spending in period', p.eligible_spending), ['Rewards redeemed', p.redemption_count]],
+     charts: [['Most redeemed rewards', p.top_rewards.map(row => ({ label: row.reward_name || row.reward, count: row.redemptions }))]],
+   }]
+ }
+diff --git a/frontend/src/components/Loyalty/CustomerLoyalty.vue b/frontend/src/components/Loyalty/CustomerLoyalty.vue
+index 8702c77..e2eb64b 100755
+--- a/frontend/src/components/Loyalty/CustomerLoyalty.vue
++++ b/frontend/src/components/Loyalty/CustomerLoyalty.vue
+@@ -6,7 +6,7 @@
+   <div v-else-if="loyalty" class="space-y-4">
+     <div class="flex flex-wrap items-center justify-between gap-2">
+       <h3 class="text-lg font-semibold">{{ __('Loyalty') }}</h3>
+-      <Button v-if="loyalty.can_redeem" variant="solid" theme="red" @click="openRedeem = true">{{ __('Redeem Points') }}</Button>
++      <Button v-if="loyalty.can_redeem" :disabled="loyalty.available_points <= 0" variant="solid" theme="red" @click="openRedeem = true">{{ __('Redeem Points') }}</Button>
+     </div>
+     <dl class="grid grid-cols-2 gap-3 rounded-lg border border-outline-gray-2 p-4 md:grid-cols-3">
+       <div v-for="[label, value] in metrics" :key="label">
+@@ -56,10 +56,13 @@ let generation = 0
+ 
+ const metrics = computed(() => [
+   ['Membership Tier', __(loyalty.value.membership_tier)],
+-  ['Available Points', points(loyalty.value.loyalty_points)],
++  ['Points Balance', points(loyalty.value.loyalty_points)],
++  ['Available Points', points(loyalty.value.available_points)],
++  ['Points Debt', points(loyalty.value.points_debt)],
+   ['Total Points Earned', points(loyalty.value.loyalty_points_earned)],
+   ['Total Points Redeemed', points(loyalty.value.loyalty_points_redeemed)],
+-  ['Total Eligible Spending', formatVND(loyalty.value.loyalty_total_spending ?? 0)],
++  ['Total Points Reversed', points(loyalty.value.loyalty_points_reversed)],
++  ['Net Loyalty Spending', formatVND(loyalty.value.loyalty_total_spending ?? 0)],
+   ['Last Loyalty Update', formatDateTime(loyalty.value.loyalty_last_updated)],
+ ])
+ 
+diff --git a/frontend/src/components/Loyalty/LoyaltyAnalytics.vue b/frontend/src/components/Loyalty/LoyaltyAnalytics.vue
+index cfee083..da67623 100755
+--- a/frontend/src/components/Loyalty/LoyaltyAnalytics.vue
++++ b/frontend/src/components/Loyalty/LoyaltyAnalytics.vue
+@@ -11,9 +11,9 @@
+     <template v-else-if="result">
+       <h3 class="font-semibold">{{ __('Snapshot as of {0}', [formatDateTime(result.as_of)]) }}</h3>
+       <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+-        <div v-for="[key, label] in snapshotCards" :key="key" class="rounded-lg bg-surface-gray-2 p-3">
++        <div v-for="[key, label, format = points] in snapshotCards" :key="key" class="rounded-lg bg-surface-gray-2 p-3">
+           <dt class="text-sm text-ink-gray-6">{{ __(label) }}</dt>
+-          <dd class="font-semibold">{{ points(result.snapshot[key]) }}</dd>
++          <dd class="font-semibold">{{ format(result.snapshot[key]) }}</dd>
+         </div>
+       </dl>
+       <div class="grid gap-4 xl:grid-cols-2">
+@@ -23,9 +23,9 @@
+         <div class="space-y-3 rounded-lg border border-outline-gray-2 p-4">
+           <h3 class="font-semibold">{{ __('Activity in Selected Period') }}</h3>
+           <dl class="grid grid-cols-2 gap-2 text-sm">
+-            <div v-for="[key, label] in periodCards" :key="key">
++            <div v-for="[key, label, format = points] in periodCards" :key="key">
+               <dt class="text-ink-gray-6">{{ __(label) }}</dt>
+-              <dd class="font-semibold">{{ points(result.period[key]) }}</dd>
++              <dd class="font-semibold">{{ format(result.period[key]) }}</dd>
+             </div>
+           </dl>
+           <h4 class="font-medium">{{ __('Most Redeemed Rewards') }}</h4>
+@@ -45,7 +45,7 @@
+ import { computed, ref, watch } from 'vue'
+ import { Button, FormControl } from 'frappe-ui'
+ import { BarChart, ChartCard } from 'frappe-ui/charts'
+-import { formatDateTime } from '@/components/Customer360/format'
++import { formatDateTime, formatVND } from '@/components/Customer360/format'
+ import { loyaltyError, loyaltyRequest, points, tiers } from './api'
+ 
+ const props = defineProps({ revision: { type: Number, default: 0 } })
+@@ -56,9 +56,14 @@ const loading = ref(false)
+ const error = ref('')
+ const snapshotCards = [
+   ['earned_points', 'Total Points Earned'], ['redeemed_points', 'Total Points Redeemed'],
++  ['reversed_points', 'Total Points Reversed'], ['net_points', 'Points Balance'], ['points_debt', 'Points Debt'],
++  ['eligible_spending', 'Net Loyalty Spending', formatVND],
+   ['available_points', 'Available Points'], ['active_vouchers', 'Active Vouchers'], ['expired_vouchers', 'Expired Vouchers'],
+ ]
+-const periodCards = [['earned_points', 'Points Earned'], ['redeemed_points', 'Points Redeemed'], ['redemption_count', 'Redemptions']]
++const periodCards = [
++  ['earned_points', 'Points Earned'], ['redeemed_points', 'Points Redeemed'], ['reversed_points', 'Points Reversed'],
++  ['net_points', 'Net Points Movement'], ['eligible_spending', 'Net Loyalty Spending', formatVND], ['redemption_count', 'Redemptions'],
++]
+ const tierData = computed(() => tiers.map((tier) => ({ label: __(tier), count: Number(result.value?.snapshot.tiers[tier] ?? 0) })))
+ let request = 0
+ 
+diff --git a/frontend/src/components/Loyalty/LoyaltyRecords.vue b/frontend/src/components/Loyalty/LoyaltyRecords.vue
+index 9eb5a32..22504ef 100755
+--- a/frontend/src/components/Loyalty/LoyaltyRecords.vue
++++ b/frontend/src/components/Loyalty/LoyaltyRecords.vue
+@@ -58,6 +58,8 @@ const transactionColumns = [
+   { key: 'balance_before', label: 'Balance Before', format: points },
+   { key: 'balance_after', label: 'Balance After', format: points },
+   { key: 'eligible_amount', label: 'Eligible Amount', format: formatVND },
++  { key: 'description', label: 'Reason', format: (value) => value && __(value) },
++  { key: 'original_earn', label: 'Original Earn' },
+   { key: 'transaction_date', label: 'Transaction Date', format: formatDateTime },
+   { key: 'performed_by', label: 'Performed By' },
+ ]
+diff --git a/frontend/src/components/Loyalty/LoyaltySettings.vue b/frontend/src/components/Loyalty/LoyaltySettings.vue
+index 7b14800..958140a 100755
+--- a/frontend/src/components/Loyalty/LoyaltySettings.vue
++++ b/frontend/src/components/Loyalty/LoyaltySettings.vue
+@@ -5,7 +5,7 @@
+   <form v-if="form" class="grid max-w-2xl gap-3 sm:grid-cols-2" @submit.prevent="save">
+     <FormControl v-model="form.enable_loyalty" type="checkbox" class="sm:col-span-2" :label="__('Enable Loyalty')" />
+     <FormControl v-for="[key, label, min] in fields" :key="key" v-model="form[key]" type="number" :min="min" step="0.01" :label="__(label)" required />
+-    <p class="text-sm text-ink-gray-6 sm:col-span-2">{{ __('Tier thresholds apply the next time a member earns points.') }}</p>
++    <p class="text-sm text-ink-gray-6 sm:col-span-2">{{ __('Tier thresholds apply the next time a member earns points or an earn is reversed.') }}</p>
+     <div><Button type="submit" variant="solid" theme="red" :loading="busy">{{ __('Save Settings') }}</Button></div>
+   </form>
+ </template>
+diff --git a/frontend/src/components/Loyalty/RedeemPointsDialog.vue b/frontend/src/components/Loyalty/RedeemPointsDialog.vue
+index 5ae8e6a..b5b6534 100755
+--- a/frontend/src/components/Loyalty/RedeemPointsDialog.vue
++++ b/frontend/src/components/Loyalty/RedeemPointsDialog.vue
+@@ -25,6 +25,9 @@
+         <p class="text-sm">
+           {{ rewards.customer_name }} · {{ __(rewards.membership_tier) }} · {{ __('Available Points') }} {{ points(rewards.available_points) }}
+         </p>
++        <p v-if="rewards.points_debt > 0" class="text-sm text-ink-red-5">
++          {{ __('Points Debt') }} {{ points(rewards.points_debt) }}
++        </p>
+         <ul v-if="rewards.items.length" class="space-y-2">
+           <li v-for="item in rewards.items" :key="item.name" class="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-outline-gray-2 p-3">
+             <div class="space-y-1">
+diff --git a/frontend/src/pages/Loyalty.vue b/frontend/src/pages/Loyalty.vue
+index b940802..31a66c6 100644
+--- a/frontend/src/pages/Loyalty.vue
++++ b/frontend/src/pages/Loyalty.vue
+@@ -16,7 +16,7 @@
+         <dl v-else-if="overview" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+           <div v-for="[key, label] in kpis" :key="key" class="rounded-lg border border-outline-gray-2 p-4">
+             <dt class="text-sm text-ink-gray-6">{{ __(label) }}</dt>
+-            <dd class="mt-2 text-xl font-semibold tabular-nums">{{ points(overview[key]) }}</dd>
++            <dd class="mt-2 text-xl font-semibold tabular-nums">{{ (key === 'eligible_spending' ? formatVND : points)(overview[key]) }}</dd>
+           </div>
+         </dl>
+         <p v-else role="status" class="text-sm">{{ __('Loading overview…') }}</p>
+@@ -40,7 +40,7 @@
+               </template>
+               <template v-if="tab === 'transactions'">
+                 <FormControl v-model="filters.customer" :label="__('Customer ID')" />
+-                <FormControl v-model="filters.type" :label="__('Transaction Type')" type="select" :options="options(['Earn', 'Redeem'])" />
++                <FormControl v-model="filters.type" :label="__('Transaction Type')" type="select" :options="options(['Earn', 'Redeem', 'Reverse Earn'])" />
+                 <FormControl v-model="filters.fromDate" :label="__('From Date')" type="date" />
+                 <FormControl v-model="filters.toDate" :label="__('To Date')" type="date" />
+               </template>
+@@ -64,7 +64,7 @@
+                     <RouterLink class="whitespace-nowrap text-sm underline" :to="{ name: 'Customer360Detail', params: { customerId: row.name } }">
+                       {{ __('View Customer 360') }}
+                     </RouterLink>
+-                    <button v-if="access.canRedeem" type="button" class="whitespace-nowrap text-sm underline" @click="redeemFor(row.name)">{{ __('Redeem Points') }}</button>
++                    <button v-if="access.canRedeem && row.available_points > 0" type="button" class="whitespace-nowrap text-sm underline" @click="redeemFor(row.name)">{{ __('Redeem Points') }}</button>
+                   </div>
+                 </template>
+               </LoyaltyTable>
+@@ -129,7 +129,9 @@ let overviewRequest = 0
+ 
+ const kpis = [
+   ['total_members', 'Total Members'], ['available_points', 'Available Points'],
+-  ['redeemed_points', 'Redeemed Points'], ['active_vouchers', 'Active Vouchers'],
++  ['net_points', 'Points Balance'], ['points_debt', 'Points Debt'],
++  ['earned_points', 'Points Earned'], ['redeemed_points', 'Points Redeemed'], ['reversed_points', 'Points Reversed'],
++  ['eligible_spending', 'Net Loyalty Spending'], ['active_vouchers', 'Active Vouchers'],
+ ]
+ const tabs = computed(() => [
+   ['members', 'Members'], ['transactions', 'Transactions'], ['rewards', 'Rewards'],
+@@ -139,8 +141,10 @@ const tabs = computed(() => [
+ const memberColumns = [
+   { key: 'name', label: 'Customer ID' }, { key: 'customer_name', label: 'Customer Name' },
+   { key: 'phone_number', label: 'Phone' }, { key: 'membership_tier', label: 'Membership Tier' },
+-  { key: 'loyalty_total_spending', label: 'Eligible Spending', format: (value) => formatVND(value ?? 0) },
+-  { key: 'loyalty_points', label: 'Available Points', format: points },
++  { key: 'loyalty_total_spending', label: 'Net Loyalty Spending', format: (value) => formatVND(value ?? 0) },
++  { key: 'loyalty_points', label: 'Points Balance', format: points },
++  { key: 'available_points', label: 'Available Points', format: points },
++  { key: 'points_debt', label: 'Points Debt', format: points },
+   { key: 'loyalty_points_redeemed', label: 'Redeemed Points', format: points },
+   { key: 'loyalty_last_updated', label: 'Last Updated', format: formatDateTime },
+   { key: 'actions', label: 'Actions' },
+diff --git a/frontend/tests/unit/loyaltyRefundPresentation.test.js b/frontend/tests/unit/loyaltyRefundPresentation.test.js
+new file mode 100644
+index 0000000..5197486
+--- /dev/null
++++ b/frontend/tests/unit/loyaltyRefundPresentation.test.js
+@@ -0,0 +1,27 @@
++import { describe, expect, it } from 'vitest'
++import { reportSections } from '../../src/components/Customer360/analyticsPresentation'
++
++describe('Loyalty refund analytics', () => {
++  it('shows debt and zero available points independently of the signed balance', () => {
++    const [balance, activity] = reportSections('loyalty', {
++      data: {
++        snapshot: {
++          total_members: 1, net_points: -500, available_points: 0, points_debt: 500,
++          eligible_spending: 0, tiers: { Member: 1, Gold: 0 },
++        },
++        period: {
++          earned_points: 0, redeemed_points: 0, reversed_points: 2000, net_points: -2000,
++          eligible_spending: -20_000_000, top_rewards: [],
++        },
++      },
++    })
++    expect(Object.fromEntries(balance.cards)).toMatchObject({
++      'Points balance': -500, 'Available points': 0, 'Points debt': 500,
++    })
++    expect(balance.charts[0][1]).toEqual([{ label: 'Member', count: 1 }, { label: 'Gold', count: 0 }])
++    expect(Object.fromEntries(activity.cards)).toMatchObject({
++      'Points earned': 0, 'Points redeemed': 0, 'Points reversed': 2000, 'Net points movement': -2000,
++    })
++    expect(activity.cards).toContainEqual(['Net Loyalty spending in period', -20_000_000, 'money'])
++  })
++})

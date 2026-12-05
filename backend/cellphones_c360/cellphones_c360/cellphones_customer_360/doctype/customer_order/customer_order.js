@@ -27,6 +27,9 @@ frappe.ui.form.on("Customer Order", {
 				window.location.assign(`/crm/deals/${encodeURIComponent(frm.doc.crm_deal)}`);
 			});
 		}
+		if (frm.doc.woocommerce_payment_status === "Refunded" && frm.doc.payment_status !== "Refunded") {
+			frm.dashboard.add_indicator(__("WooCommerce reports a refund. Review the payment in CRM."), "orange");
+		}
 		showLoyaltyStatus(frm);
 	},
 });
@@ -61,9 +64,22 @@ function renderLoyaltyStatus(frm, field, status) {
 		[__("Eligible Spending Amount"), status.eligible_amount == null ? null :
 			new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(status.eligible_amount)],
 		[__("Points Earned"), status.points_earned],
+		[__("Points Reversed"), status.points_reversed],
+		[__("Points Balance"), status.current_balance],
+		[__("Available Points"), status.available_points],
+		[__("Points Debt"), status.points_debt],
+		[__("Net Loyalty Spending"), new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(status.total_eligible_spending)],
+		[__("Membership Tier"), __(status.membership_tier)],
 		[__("Processed At"), status.processed_at && frappe.datetime.str_to_user(status.processed_at)],
 		[__("Loyalty Transaction Reference"), status.transaction_id],
 	];
+	if (status.reversal_id) {
+		rows.push(
+			[__("Reversal Transaction"), status.reversal_id],
+			[__("Reversed At"), frappe.datetime.str_to_user(status.reversed_at)],
+			[__("Reversal Reason"), __(status.reversal_reason)],
+		);
+	}
 	const wrapper = field.$wrapper.empty();
 	const summary = $("<dl>").appendTo(wrapper);
 	for (const [label, value] of rows) {
@@ -71,9 +87,14 @@ function renderLoyaltyStatus(frm, field, status) {
 		$("<dd>").text(value ?? "—").appendTo(summary);
 	}
 	frm.toggle_display("loyalty_section", true);
-	if (!frm.doc.__unsaved && status.can_retry && ["Not Processed", "Error"].includes(status.status)) {
+	if (!frm.doc.__unsaved && status.can_retry && ["Not Processed", "Error", "Reversal Pending"].includes(status.status)) {
+		const label = {
+			"Not Processed": __("Process Loyalty Points"),
+			Error: __("Retry Loyalty Processing"),
+			"Reversal Pending": __("Retry Loyalty Reversal"),
+		}[status.status];
 		const button = $("<button>", { type: "button", class: "btn btn-default btn-sm" })
-			.text(status.status === "Error" ? __("Retry Loyalty Processing") : __("Process Loyalty Points"))
+			.text(label)
 			.appendTo(wrapper);
 		button.on("click", () => {
 			button.prop("disabled", true);
