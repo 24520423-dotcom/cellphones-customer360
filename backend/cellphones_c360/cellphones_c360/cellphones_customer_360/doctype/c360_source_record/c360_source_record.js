@@ -1,6 +1,62 @@
+function show_woocommerce_sync_result(result) {
+	if (result?.order_sync_status === "Synced") {
+		frappe.show_alert({ message: __("WooCommerce order synced."), indicator: "green" });
+	} else if (result?.order_sync_status === "Failed") {
+		frappe.msgprint({
+			title: __("WooCommerce Order Sync Failed"),
+			message: result.order_sync_error,
+			indicator: "red",
+		});
+	} else if (result?.order_sync_status === "Awaiting Webhook") {
+		frappe.show_alert({ message: __("The WooCommerce order is waiting for a signed webhook."), indicator: "orange" });
+	}
+}
+
+async function show_woocommerce_sync_status(frm) {
+	const source_document = frm.doc.name;
+	const { message } = await frappe.call({
+		method: "cellphones_c360.api.woocommerce.pending_order_status",
+		args: { source_document },
+		type: "GET",
+	});
+	if (!message || frm.doc.name !== source_document) {
+		return;
+	}
+	const indicators = {
+		"Awaiting Webhook": [__("WooCommerce Order · Awaiting Webhook"), "orange"],
+		"Awaiting Identity": [__("WooCommerce Order · Awaiting Identity"), "orange"],
+		Failed: [__("WooCommerce Order · Sync Failed"), "red"],
+		Synced: [__("WooCommerce Order · Synced"), "green"],
+	};
+	frm.dashboard.add_indicator(...indicators[message.order_sync_status]);
+	if (message.order_sync_error) {
+		frm.dashboard.add_comment(message.order_sync_error, "red");
+	}
+	if (message.order) {
+		frm.add_custom_button(__("View Customer Order"), () => frappe.set_route("Form", "Customer Order", message.order));
+	}
+	if (message.can_retry) {
+		frm.add_custom_button(__("Process Pending Order"), async () => {
+			const { message: result } = await frappe.call({
+				method: "cellphones_c360.api.woocommerce.retry_pending_order",
+				args: { source_document },
+				freeze: true,
+			});
+			show_woocommerce_sync_result(result);
+			return frm.reload_doc();
+		});
+	}
+}
+
 frappe.ui.form.on("C360 Source Record", {
 	refresh(frm) {
-		if (frm.is_new() || !frm.perm[0]?.write) {
+		if (frm.is_new()) {
+			return;
+		}
+		if (frm.doc.source_channel === "Website" && /^woocommerce:[1-9][0-9]{0,18}$/.test(frm.doc.source_record_id)) {
+			show_woocommerce_sync_status(frm);
+		}
+		if (!frm.perm[0]?.write) {
 			return;
 		}
 		const wordpressConsultation = frm.doc.source_channel === "Website"
@@ -45,6 +101,7 @@ frappe.ui.form.on("C360 Source Record", {
 					if (message?.consultation_lead_status) {
 						frappe.show_alert({ message: __("Consultation Lead processed."), indicator: "green" });
 					}
+					show_woocommerce_sync_result(message);
 					return frm.reload_doc();
 				}),
 				__("Resolve Identity"),

@@ -157,6 +157,20 @@ class TestLoyalty(unittest.TestCase):
         self.assertEqual(loyalty.process_order_loyalty(order.name)["status"], "Already Processed")
         self.assertEqual(self.get_snapshot(), (1499, 15000000, "Gold"))
 
+    def import_woocommerce_order(self, intake, fields):
+        if not hasattr(self, "woocommerce_user"):
+            self.woocommerce_user = frappe.get_doc({
+                "doctype": "User",
+                "email": f"woo-loyalty-{uuid4().hex}@example.test",
+                "first_name": "Synthetic WooCommerce integration",
+                "user_type": "System User",
+                "send_welcome_email": 0,
+                "roles": [{"role": "C360 WooCommerce Integration"}],
+            }).insert().name
+        with patch.dict(frappe.conf, {"c360_woocommerce_integration_user": self.woocommerce_user}):
+            with woocommerce.as_integration_user():
+                return woocommerce.save_order(intake, fields)
+
     def test_woocommerce_discount_shipping_and_replayed_import(self):
         token = str(uuid4().int % 10**15 + 1)
         payload = {
@@ -168,13 +182,13 @@ class TestLoyalty(unittest.TestCase):
             "payment_method": "cod", "total": "15030000",
         }
         intake, fields = woocommerce.map_order(payload)
-        created = woocommerce.save_order(intake, fields)
+        created = self.import_woocommerce_order(intake, fields)
         self.assertEqual(created["status"], "created")
         order = frappe.get_doc(ORDER, created["order"])
         self.assert_no_earn(order)
         self.progress_order(order)
         self.assertEqual(self.get_snapshot(order.customer), (1500, 15000000, "Gold"))
-        self.assertEqual(woocommerce.save_order(intake, fields), {"status": "replay", "order": order.name})
+        self.assertEqual(self.import_woocommerce_order(intake, fields), {"status": "replay", "order": order.name})
         self.assertEqual(loyalty.process_order_loyalty(order.name)["eligible_amount"], Decimal("15000000"))
 
     def test_signed_legacy_woocommerce_replay_supplies_missing_amount_without_awarding_points(self):
@@ -186,11 +200,11 @@ class TestLoyalty(unittest.TestCase):
             "shipping_lines": [{"method_id": "flat_rate", "total": "30000"}],
             "payment_method": "cod", "total": "12375678",
         })
-        name = woocommerce.save_order(intake, fields)["order"]
+        name = self.import_woocommerce_order(intake, fields)["order"]
         frappe.db.set_value(ORDER, name, "loyalty_woocommerce_net", None)
         order = self.progress_order(frappe.get_doc(ORDER, name))
         self.assert_no_earn(order)
-        self.assertEqual(woocommerce.save_order(intake, fields)["status"], "replay")
+        self.assertEqual(self.import_woocommerce_order(intake, fields)["status"], "replay")
         self.assertFalse(frappe.db.exists(TRANSACTION, {"reference_order": order.name}))
         self.assertEqual(loyalty.process_order_loyalty(order.name)["points_earned"], 1234)
 

@@ -152,6 +152,10 @@ def _process(row, channel, reference):
 
 @frappe.whitelist(methods=["POST"])
 def process_records(rows: list[dict]):
+    return _process_records(rows)
+
+
+def _process_records(rows, *, signed_woocommerce=False):
     for perm in ("read", "create"):
         _require(DOCTYPE, perm)
     _require(CUSTOMER, "create")
@@ -167,6 +171,8 @@ def process_records(rows: list[dict]):
             reference = _text(row.get("source_record_id"))
             if channel not in channels or not channel or not reference:
                 frappe.throw(_("A valid Source Channel and Source Record ID are required."))
+            if channel == "Website" and reference.startswith("woocommerce:") and not signed_woocommerce:
+                frappe.throw(_("WooCommerce source records require a signed webhook."))
         except frappe.ValidationError as exc:
             frappe.clear_last_message()
             results.append({"row": index, "status": "Invalid", "reason": str(exc)})
@@ -226,4 +232,8 @@ def resolve_record(source_document, customer, reason):
         from cellphones_c360.social.website import sync_intake_link
 
         sync_intake_link(record)
+    elif record.source_channel == "Website" and (record.source_record_id or "").startswith("woocommerce:"):
+        from cellphones_c360.api.woocommerce import complete_reviewed_order
+
+        result.update(complete_reviewed_order(record))
     return result

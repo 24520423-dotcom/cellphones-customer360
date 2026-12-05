@@ -7,7 +7,8 @@ CV11 nhận đơn từ một cửa hàng WooCommerce dùng VND trên mỗi Frapp
 1. Đưa code app `cellphones_c360` vào Bench trên site thử nghiệm. Từ thư mục Bench, đồng bộ DocType và khởi động lại các tiến trình phục vụ site theo cách triển khai hiện có.
 
    ```bash
-   bench --site <site> reload-doc cellphones_customer_360 doctype customer_order
+   bench --site <site> migrate
+   bench --site <site> clear-cache
    ```
 
 2. Tạo một System User đang bật với role **C360 WooCommerce Integration**. Role này đọc và tạo trên Customer Order, C360 Source Record và C360 Customer. Cấu hình hai khóa sau trong `sites/<site>/site_config.json`, giữ các khóa cấu hình hiện có.
@@ -34,7 +35,22 @@ CV11 nhận đơn từ một cửa hàng WooCommerce dùng VND trên mỗi Frapp
 1. Trên WooCommerce thử nghiệm, đặt một đơn VND bằng COD, có một sản phẩm thực, chọn giao hàng, điền tên và thông tin liên hệ thử hợp lệ. Chờ WooCommerce chạy tác vụ gửi webhook. Xem **WooCommerce → Status → Logs** với nguồn `webhooks-delivery`. Kết quả tạo mới là HTTP 200 và `message.status = created`.
 2. Mở Customer Order theo mã trong `message.order`. Kiểm tra hồ sơ khách, dòng sản phẩm, kênh Website, mã `woocommerce:<id>`, phương thức COD, Delivery, trạng thái Draft/Unpaid và `paid_at` trống. Đối chiếu số tiền WooCommerce trong **WooCommerce Grand Total** và giá trị hàng trong **Total Amount**.
 3. Trên site thử nghiệm, gửi lại cùng POST với nguyên body, `Content-Type: application/json`, `X-WC-Webhook-Topic: order.created` và chữ ký gốc. Kết quả là HTTP 200, `message.status = replay` và cùng mã Customer Order. Thay đổi một byte trong body nhưng giữ chữ ký cũ để kiểm tra HTTP 403. Log có dữ liệu thanh toán và liên hệ của đơn nên chỉ dùng đơn giả khi sao chép yêu cầu thử.
-4. Nếu nhận `needs_review`, mở C360 Source Record theo `message.source_document` và xử lý liên kết bằng luồng Customer Intake. Sau khi resolve, gửi lại POST gốc để tạo đơn. Phản hồi `needs_review` là HTTP 200 để WooCommerce ghi nhận đã chuyển giao; bước gửi lại do người vận hành thực hiện.
+4. Nếu nhận `needs_review`, mở C360 Source Record theo `message.source_document`. Đơn đã được lưu ở trạng thái **Awaiting Identity**. Chọn **Resolve Identity** và xác minh hồ sơ. CRM tự tạo đơn trong cùng yêu cầu, hiển thị **Synced** và cung cấp nút **View Customer Order** cho người được quyền đọc đơn.
+5. Nếu CRM đã liên kết hồ sơ nhưng báo **Sync Failed**, đọc nguyên nhân hiển thị, xử lý lỗi và chọn **Process Pending Order**. Nút này yêu cầu quyền sửa cả Source Record lẫn hồ sơ Customer. CRM tạo đơn bằng tài khoản tích hợp đã cấu hình. Xử lý lại giữ nguyên một Customer Order cho mỗi WooCommerce Reference.
+
+## Xử lý đơn từ phiên bản cũ
+
+Source Record cũ có thể đã **Linked** và hiển thị **Awaiting Webhook**. Dùng chức năng gửi lại của WooCommerce với webhook **Order updated** đã cấu hình để gửi bản hiện hành của đơn đã tồn tại. Nếu vận hành WordPress qua CLI, dùng `WC_Webhook::deliver($order_id)` trên đúng webhook đang hoạt động để WooCommerce lấy và ký payload của đơn. Đối chiếu danh tính, WooCommerce Reference và tổng tiền sau khi nhận. Thao tác gửi lại dùng dữ liệu đã có của đơn, không cần thay đổi thanh toán hoặc giao nhận.
+
+## Lưu trữ và xử lý sự kiện
+
+CRM lưu bản chuẩn hóa trong DocType nội bộ **C360 Pending Order**, gồm các dòng sản phẩm, số tiền, phương thức, trạng thái nguồn và mốc thời gian. Payload nội bộ không chứa thông tin liên hệ từ billing, chữ ký, thông tin đăng nhập hay dữ liệu giao dịch thanh toán. Desk hiển thị trạng thái đồng bộ, nhóm lỗi và liên kết đơn theo quyền đọc. Một lần tạo đơn thất bại được hoàn tác về savepoint, giữ nguyên liên kết danh tính và dữ liệu đơn để xử lý lại.
+
+Khi đơn còn chờ, sự kiện có mốc cập nhật mới hơn có thể thay thế nội dung đã lưu. Sự kiện cùng giây chỉ có thể cập nhật bước tiến hợp lệ của trạng thái nguồn hoặc thanh toán, vì WooCommerce không cung cấp thứ tự chi tiết hơn trong payload. Sau khi CRM tạo đơn, webhook chỉ cập nhật các trường trạng thái WooCommerce trên Customer Order. CRM giữ Paid khi nhận bản Unpaid và hỗ trợ chuyển sang Refunded theo nguồn.
+
+## Hoàn nguyên
+
+Hoàn nguyên commit ứng dụng, triển khai lại mã trước đó, xóa cache site và khởi động lại các tiến trình Frappe. Giữ bảng đơn chờ và các đơn đã nhập để có thể triển khai lại và đối chiếu theo WooCommerce Reference. Khi cần phục hồi cả database, xác định thời điểm sao lưu và các giao dịch phát sinh sau thời điểm đó trước khi áp dụng bản sao.
 
 ## Quy tắc mapping
 
@@ -45,7 +61,7 @@ CV11 nhận đơn từ một cửa hàng WooCommerce dùng VND trên mỗi Frapp
 | Trạng thái và giờ nguồn | Các trường WooCommerce ghi trạng thái đơn, thanh toán, phương thức và mốc giờ UTC. Sự kiện gửi lại hoặc đến trễ giữ nguyên trạng thái mới hơn. |
 | `cod` | COD. Cổng khác cần chọn phương thức trong Frappe. Tất cả đơn mới bắt đầu ở Draft/Unpaid. |
 | Shipping lines | Pickup nếu mọi dòng dùng local pickup. Có dòng giao hàng thì dùng Delivery; không có dòng thì để trống. |
-| SKU, tên, số lượng, `line_items[].total` | SKU hoặc product ID khi thiếu SKU. Đơn giá bằng tiền hàng sau chiết khấu, trước thuế, chia số lượng. Controller áp dụng độ chính xác tiền tệ của site khi tính thành tiền. |
+| SKU, tên, số lượng, `line_items[].total` | SKU hoặc product ID khi thiếu SKU. Đơn giá bằng tiền hàng sau chiết khấu, trước thuế, chia số lượng. Thành tiền của dòng nhập lấy trực tiếp từ WooCommerce và dùng độ chính xác tiền tệ của site. |
 | `total` | WooCommerce Grand Total, gồm các khoản ở cấp đơn như phí vận chuyển và thuế. Total Amount của C360 vẫn là tổng các dòng sản phẩm. |
 
 Customer Intake tiếp tục xử lý hồ sơ cần xác minh. Webhook có chữ ký cập nhật các trường nguồn WooCommerce. Quy trình giao nhận, thanh toán và Loyalty trong CRM dùng trạng thái nghiệp vụ Customer Order. Với COD, tác vụ **C360 Mobile: Xác nhận đã thu tiền COD** trên đơn WooCommerce gửi xác nhận thu tiền.

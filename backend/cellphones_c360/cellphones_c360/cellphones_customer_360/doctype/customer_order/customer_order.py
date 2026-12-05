@@ -152,6 +152,11 @@ class CustomerOrder(Document):
                 _("Đơn hàng phải có ít nhất một sản phẩm.")
             )
 
+        previous = self.get_doc_before_save()
+        previous_items = {}
+        if previous and previous.get("woocommerce_reference"):
+            previous_items = {item.name: item for item in previous.items}
+
         for item in self.items:
             try:
                 quantity = float(item.quantity)
@@ -173,6 +178,11 @@ class CustomerOrder(Document):
 
             # Tính thành tiền từng sản phẩm
             amount = quantity * unit_price
+            stored = previous_items.get(item.name)
+            if self.is_new() and self.flags.woocommerce_import and item.get("amount") is not None:
+                amount = float(item.amount)
+            elif stored and stored.amount is not None and quantity == stored.quantity and unit_price == stored.unit_price:
+                amount = float(stored.amount)
             if not isfinite(amount):
                 frappe.throw(_("The item amount is out of range."))
             item.amount = flt(amount, item.precision("amount"))

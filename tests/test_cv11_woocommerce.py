@@ -29,7 +29,11 @@ frappe.PermissionError = PermissionError
 frappe.whitelist = lambda **options: lambda func: func
 
 intake = ModuleType("cellphones_c360.api.intake")
-intake.process_records = Mock()
+intake._process_records = Mock()
+intake.CUSTOMER = "C360 Customer"
+intake.DOCTYPE = "C360 Source Record"
+access = ModuleType("cellphones_c360.api.access")
+access.get_scoped_document = Mock()
 customer = ModuleType(
     "cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer"
 )
@@ -40,7 +44,7 @@ customer.normalize_phone = lambda value: value
 path = Path(__file__).resolve().parents[1] / "backend/cellphones_c360/cellphones_c360/api/woocommerce.py"
 spec = importlib.util.spec_from_file_location("woocommerce_cv11", path)
 woo = importlib.util.module_from_spec(spec)
-with patch.dict(sys.modules, {module.__name__: module for module in (frappe, intake, customer)}):
+with patch.dict(sys.modules, {module.__name__: module for module in (frappe, intake, customer, access)}):
     spec.loader.exec_module(woo)
 
 
@@ -62,8 +66,9 @@ class WooCommerceTest(TestCase):
             "c360_woocommerce_integration_user": "integration@example.test",
         }
         frappe.db = Mock()
-        frappe.set_user = Mock()
-        frappe.session = SimpleNamespace(user="Guest")
+        frappe.session = SimpleNamespace(user="Guest", sid="guest-session", data={})
+        frappe.local = SimpleNamespace(form_dict={})
+        frappe.set_user = Mock(side_effect=lambda user: setattr(frappe.session, "user", user))
         frappe.has_permission = Mock()
         frappe.get_doc = Mock()
         frappe.get_doc.return_value = SimpleNamespace(
@@ -74,8 +79,7 @@ class WooCommerceTest(TestCase):
         )
         doc = frappe.get_doc.return_value
         doc.get = lambda field: getattr(doc, field)
-        intake.process_records.reset_mock()
-        intake.process_records.return_value = {"items": [{"status": "Created", "customer": "CUST-1"}]}
+        intake._process_records.reset_mock()
         customer.lock_customer_identity_writes.reset_mock()
 
     def request(self, payload, topic="order.created", tamper=False):
@@ -90,13 +94,12 @@ class WooCommerceTest(TestCase):
 
     def test_signed_cod_maps_and_creates_order(self):
         self.request(self.payload)
-        frappe.db.get_value.side_effect = [1, None]
-        self.assertEqual(woo.order_created(), {"status": "created", "order": "ORD-00001"})
-        source = intake.process_records.call_args.args[0][0]
-        order = frappe.get_doc.call_args.args[0]
+        frappe.db.get_value.return_value = 1
+        with patch.object(woo, "save_order", return_value={"status": "created", "order": "ORD-00001"}) as save:
+            self.assertEqual(woo.order_created(), {"status": "created", "order": "ORD-00001"})
+        source, order = save.call_args.args
         self.assertEqual(source["source_record_id"], "woocommerce:314")
         self.assertEqual(source["email"], "an@example.test")
-        self.assertEqual(order["customer"], "CUST-1")
         self.assertEqual(order["woocommerce_reference"], source["source_record_id"])
         self.assertEqual(order["woocommerce_grand_total"], "150000")
         self.assertEqual(order["order_status"], "Draft")
@@ -108,10 +111,8 @@ class WooCommerceTest(TestCase):
         self.assertNotIn("paid_at", order)
         self.assertEqual(order["fulfillment_method"], "Delivery")
         self.assertEqual(order["items"], [
-            {"product_code": "19", "product_name": "Adapter", "quantity": 2, "unit_price": 60000},
+            {"product_code": "19", "product_name": "Adapter", "quantity": 2, "unit_price": 60000, "amount": "120000"},
         ])
-        frappe.get_doc.return_value.insert.assert_called_once_with()
-        customer.lock_customer_identity_writes.assert_called_once_with()
         self.assertEqual([call.args[0] for call in frappe.set_user.call_args_list], [
             "integration@example.test", "Guest",
         ])
@@ -120,7 +121,7 @@ class WooCommerceTest(TestCase):
         self.request(self.payload)
         frappe.db.get_value.side_effect = [1, "ORD-00001"]
         self.assertEqual(woo.order_created(), {"status": "replay", "order": "ORD-00001"})
-        intake.process_records.assert_not_called()
+        intake._process_records.assert_not_called()
         frappe.get_doc.return_value.insert.assert_not_called()
         frappe.db.set_value.assert_not_called()
 
@@ -138,7 +139,7 @@ class WooCommerceTest(TestCase):
         self.assertEqual(changed["woocommerce_payment_status"], "Paid")
         self.assertNotIn("order_status", changed)
         self.assertNotIn("payment_status", changed)
-        intake.process_records.assert_not_called()
+        intake._process_records.assert_not_called()
         frappe.get_doc.return_value.insert.assert_not_called()
 
     def test_out_of_order_events_do_not_revert_payment_or_status(self):
@@ -151,23 +152,20 @@ class WooCommerceTest(TestCase):
 
     def test_updated_order_without_create_event_can_be_imported(self):
         self.request(self.payload, topic="order.updated")
-        frappe.db.get_value.side_effect = [1, None]
-        self.assertEqual(woo.order_created(), {"status": "created", "order": "ORD-00001"})
-
-    def test_review_then_linked_replay(self):
-        self.request(self.payload)
-        frappe.db.get_value.side_effect = [1, None, 1, None]
-        intake.process_records.side_effect = [
-            {"items": [{"status": "Needs Review", "source_document": "SRC-1"}]},
-            {"items": [{"status": "Linked", "customer": "CUST-2"}]},
-        ]
-        try:
-            self.assertEqual(woo.order_created(), {"status": "needs_review", "source_document": "SRC-1"})
-            frappe.get_doc.assert_not_called()
+        frappe.db.get_value.return_value = 1
+        with patch.object(woo, "save_order", return_value={"status": "created", "order": "ORD-00001"}) as save:
             self.assertEqual(woo.order_created()["status"], "created")
-            self.assertEqual(frappe.get_doc.call_args.args[0]["customer"], "CUST-2")
-        finally:
-            intake.process_records.side_effect = None
+        save.assert_called_once()
+
+    def test_review_keeps_normalized_order_and_skips_customer_order(self):
+        self.request(self.payload)
+        frappe.db.get_value.side_effect = [1, None]
+        frappe.get_doc.return_value = SimpleNamespace(name="SRC-1", processing_status="Needs Review")
+        intake._process_records.return_value = {"items": [{"source_document": "SRC-1"}]}
+        with patch.object(woo, "store_pending") as store, patch.object(woo, "process_pending") as process:
+            self.assertEqual(woo.order_created(), {"status": "needs_review", "source_document": "SRC-1"})
+        self.assertEqual(store.call_args.args[1]["loyalty_woocommerce_net"], "120000")
+        process.assert_not_called()
 
     def test_signature_covers_exact_body(self):
         self.request(self.payload, tamper=True)

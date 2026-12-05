@@ -3,13 +3,15 @@ import hashlib
 import hmac
 import json
 import re
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 import frappe
 from frappe import _
 
-from cellphones_c360.api.intake import process_records
+from cellphones_c360.api.access import get_scoped_document
+from cellphones_c360.api.intake import CUSTOMER, DOCTYPE as SOURCE, _process_records
 from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer import (
     lock_customer_identity_writes,
     normalize_email,
@@ -17,6 +19,9 @@ from cellphones_c360.cellphones_customer_360.doctype.c360_customer.c360_customer
 )
 
 ORDER = "Customer Order"
+PENDING = "C360 Pending Order"
+REFERENCE = re.compile(r"woocommerce:[1-9][0-9]{0,18}")
+LINKED = ("Created", "Linked")
 MAX_BODY = 512_000
 MONEY = re.compile(r"[0-9]{1,12}(?:\.[0-9]{1,2})?")
 WOO_STATUS = re.compile(r"[a-z0-9][a-z0-9-]{0,69}")
@@ -131,6 +136,7 @@ def map_order(payload):
             "product_name": field_text(line.get("name"), required=True),
             "quantity": quantity,
             "unit_price": float(line_total / quantity),
+            "amount": str(line_total),
         })
 
     shipping = payload.get("shipping_lines", [])
@@ -194,77 +200,259 @@ def order_created():
     if topic == "order.updated" and not (order["woocommerce_modified_at"] and order["woocommerce_status"]):
         invalid()
 
+    with as_integration_user():
+        return save_order(intake, order)
+
+
+@contextmanager
+def as_integration_user():
+    user = integration_user()
+    session = frappe.session
+    if session.user == user:
+        yield
+        return
+
+    previous = session.user, session.sid, session.data, frappe.local.form_dict
+    frappe.set_user(user)
+    try:
+        yield
+    finally:
+        original_user, sid, data, form_dict = previous
+        frappe.set_user(original_user)
+        session.sid = sid
+        session.data = data
+        frappe.local.form_dict = form_dict
+
+
+def integration_user():
     user = frappe.conf.get("c360_woocommerce_integration_user")
     if user in (None, "", "Guest", "Administrator") or not frappe.db.get_value("User", user, "enabled"):
         frappe.throw(_("WooCommerce integration user is unavailable."), frappe.PermissionError)
-
-    original_user = frappe.session.user
-    frappe.set_user(user)
-    try:
-        return save_order(intake, order)
-    finally:
-        frappe.set_user(original_user)
+    return user
 
 
 def save_order(intake, order):
-    frappe.has_permission(ORDER, "create", throw=True)
     lock_customer_identity_writes()
-    existing = frappe.db.get_value(
-        ORDER, {"woocommerce_reference": order["woocommerce_reference"]}, "name", for_update=True,
-    )
+    reference = order["woocommerce_reference"]
+    existing = order_name(reference, for_update=True)
     if existing:
         doc = frappe.get_doc(ORDER, existing, for_update=True)
         doc.check_permission("read")
-        capture_legacy_merchandise(doc, order)
-        return replay_or_update(doc, order)
+        result = replay_or_update(doc, order)
+        if result["status"] != "stale":
+            capture_legacy_merchandise(doc, order)
+        return result
 
-    result = process_records([intake])["items"][0]
-    if result["status"] == "Needs Review":
-        return {"status": "needs_review", "source_document": result["source_document"]}
-    if result["status"] not in ("Created", "Linked") or not result["customer"]:
-        frappe.throw(_("Customer Intake could not link the WooCommerce order."))
+    result = _process_records([intake], signed_woocommerce=True)["items"][0]
+    source = frappe.get_doc(SOURCE, result["source_document"], for_update=True)
+    pending = store_pending(source, order)
+    if source.processing_status == "Needs Review":
+        return {"status": "needs_review", "source_document": source.name}
+    if source.processing_status not in LINKED or not source.customer:
+        pending.db_set({"sync_status": "Failed", "last_error": "identity"})
+        return {"status": "failed", "source_document": source.name}
 
-    doc = frappe.get_doc({**order, "customer": result["customer"]})
-    doc.flags.woocommerce_import = True
-    doc.insert()
-    return {"status": "created", "order": doc.name}
+    result = process_pending(source, pending)
+    if result["order"]:
+        return {"status": "created", "order": result["order"]}
+    return {"status": "failed", "source_document": source.name}
+
+
+def order_name(reference, *, for_update=False):
+    return frappe.db.get_value(ORDER, {"woocommerce_reference": reference}, "name", for_update=for_update)
+
+
+def load_pending(reference):
+    if frappe.db.get_value(PENDING, reference, "name", for_update=True):
+        return frappe.get_doc(PENDING, reference, for_update=True)
+
+
+def store_pending(source, order):
+    reference = order["woocommerce_reference"]
+    pending = load_pending(reference)
+    if not pending:
+        from cellphones_c360.cellphones_customer_360.doctype.c360_pending_order.c360_pending_order import SIGNED_WEBHOOK
+
+        pending = frappe.get_doc({
+            "doctype": PENDING,
+            "woocommerce_reference": reference,
+            "source_record": source.name,
+            "order_data": json.dumps(order, ensure_ascii=False),
+            "sync_status": "Awaiting Identity",
+        })
+        # The queue is internal. Only the signed webhook can insert its validated data.
+        pending.flags.signed_woocommerce = SIGNED_WEBHOOK
+        return pending.insert(ignore_permissions=True)
+
+    current = json.loads(pending.order_data)
+    status, updates = source_updates(current, order)
+    if status == "updated":
+        # When dates tie, accept source state progression only. Keep the captured order details.
+        snapshot = order if current["woocommerce_modified_at"] != order["woocommerce_modified_at"] else current
+        pending.db_set("order_data", json.dumps({**snapshot, **updates}, ensure_ascii=False))
+    return pending
+
+
+def process_pending(source, pending):
+    if pending.source_record != source.name or not source.customer or source.processing_status not in LINKED:
+        frappe.throw(_("A verified WooCommerce source record is required."), frappe.PermissionError)
+
+    savepoint = "c360_woocommerce_order"
+    frappe.db.savepoint(savepoint)
+    attempts = (pending.attempts or 0) + 1
+    try:
+        with as_integration_user():
+            source.check_permission("read")
+            target = get_scoped_document(CUSTOMER, source.customer, for_update=True)
+            if target.get("merged_into"):
+                frappe.throw(_("Choose the current customer profile. This profile was merged."))
+
+            existing = order_name(pending.woocommerce_reference, for_update=True)
+            if existing:
+                doc = get_scoped_document(ORDER, existing, for_update=True)
+                if doc.customer != target.name:
+                    frappe.throw(_("The WooCommerce reference is already linked to a different customer."))
+            else:
+                order = json.loads(pending.order_data)
+                doc = frappe.get_doc({**order, "customer": target.name})
+                doc.flags.woocommerce_import = True
+                doc.insert()
+            pending.db_set({
+                "sync_status": "Synced", "customer_order": doc.name, "last_error": None, "attempts": attempts,
+            })
+            return {"order_sync_status": "Synced", "order": doc.name}
+    except (frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+        # A database transaction may have been invalidated. Let the request fail rather than acknowledge it.
+        raise
+    except Exception as exc:
+        frappe.db.rollback(save_point=savepoint)
+        frappe.clear_messages()
+        if isinstance(exc, (frappe.PermissionError, frappe.DoesNotExistError)):
+            error = "permission"
+        elif isinstance(exc, frappe.ValidationError):
+            error = "validation"
+        else:
+            error = "processing"
+            frappe.logger("woocommerce").error(
+                "WooCommerce order %s could not be saved (%s)", pending.woocommerce_reference, type(exc).__name__,
+            )
+        pending.db_set({"sync_status": "Failed", "last_error": error, "attempts": attempts})
+        return {"order_sync_status": "Failed", "order": None, "order_sync_error": error_message(error)}
+
+
+def error_message(error):
+    return {
+        "identity": _("Customer Intake could not link the WooCommerce source record."),
+        "permission": _("The WooCommerce integration user could not access or create the order."),
+        "validation": _("Customer Order validation failed. Check the order configuration before retrying."),
+        "processing": _("Customer Order could not be saved. Check the integration log before retrying."),
+    }.get(error)
+
+
+def is_woocommerce_source(source):
+    return source.source_channel == "Website" and REFERENCE.fullmatch(source.source_record_id or "")
+
+
+def visible_order(name):
+    return name if name and frappe.has_permission(ORDER, "read", doc=name) else None
+
+
+def sync_result(source):
+    pending = frappe.db.get_value(
+        PENDING, {"name": source.source_record_id, "source_record": source.name},
+        ["sync_status", "customer_order", "last_error"], as_dict=True,
+    )
+    if pending:
+        return {
+            "order_sync_status": pending.sync_status,
+            "order": visible_order(pending.customer_order),
+            "order_sync_error": error_message(pending.last_error),
+        }
+    existing = order_name(source.source_record_id)
+    return {"order_sync_status": "Synced" if existing else "Awaiting Webhook", "order": visible_order(existing)}
+
+
+def complete_reviewed_order(source):
+    if not is_woocommerce_source(source):
+        return {}
+    pending = load_pending(source.source_record_id)
+    if not pending or pending.sync_status == "Synced":
+        return sync_result(source)
+    result = process_pending(source, pending)
+    result["order"] = visible_order(result["order"])
+    return result
+
+
+@frappe.whitelist(methods=["GET"])
+def pending_order_status(source_document):
+    source = get_scoped_document(SOURCE, source_document)
+    if not is_woocommerce_source(source):
+        frappe.throw(_("The WooCommerce source record is unavailable."), frappe.DoesNotExistError)
+    customer = get_scoped_document(CUSTOMER, source.customer) if source.customer else None
+    result = sync_result(source)
+    result["can_retry"] = bool(
+        result["order_sync_status"] == "Failed" and source.processing_status in LINKED
+        and customer and not customer.get("merged_into") and source.has_permission("write")
+        and customer.has_permission("write")
+    )
+    return result
+
+
+@frappe.whitelist(methods=["POST"])
+def retry_pending_order(source_document):
+    lock_customer_identity_writes()
+    source = get_scoped_document(SOURCE, source_document, for_update=True)
+    source.check_permission("write")
+    if not is_woocommerce_source(source) or source.processing_status not in LINKED or not source.customer:
+        frappe.throw(_("A verified WooCommerce source record is required."), frappe.PermissionError)
+    customer = get_scoped_document(CUSTOMER, source.customer, for_update=True)
+    customer.check_permission("write")
+    if customer.get("merged_into"):
+        frappe.throw(_("Choose the current customer profile. This profile was merged."))
+    return complete_reviewed_order(source)
+
+
+def source_updates(current, order):
+    received = order["woocommerce_modified_at"]
+    modified = current.get("woocommerce_modified_at")
+    modified = source_time(str(modified)) if modified else None
+    if not received:
+        return ("stale" if modified else "replay"), {}
+    if modified and received < modified:
+        return "stale", {}
+
+    status = current.get("woocommerce_status")
+    payment = current.get("woocommerce_payment_status")
+    updates = {
+        "woocommerce_status": order["woocommerce_status"] or status,
+        "woocommerce_payment_status": order["woocommerce_payment_status"],
+        "woocommerce_payment_method": order["woocommerce_payment_method"] or current.get("woocommerce_payment_method"),
+        "woocommerce_created_at": current.get("woocommerce_created_at") or order["woocommerce_created_at"],
+        "woocommerce_modified_at": received,
+    }
+    if payment == "Refunded" or (payment == "Paid" and updates["woocommerce_payment_status"] == "Unpaid"):
+        updates["woocommerce_payment_status"] = payment
+    if modified == received and updates["woocommerce_status"] != status:
+        old_rank = STATUS_SEQUENCE.get(status, -1)
+        new_rank = STATUS_SEQUENCE.get(updates["woocommerce_status"], -1)
+        if new_rank <= old_rank:
+            return "stale", {}
+
+    if modified == received:
+        # Same-second deliveries may advance status or payment. Other edits need a newer timestamp.
+        updates["woocommerce_payment_method"] = current.get("woocommerce_payment_method")
+        if updates["woocommerce_status"] == status and updates["woocommerce_payment_status"] == payment:
+            return "replay", {}
+
+    return "updated", updates
 
 
 def replay_or_update(doc, order):
-    received = order["woocommerce_modified_at"]
-    if not received:
-        return {"status": "replay", "order": doc.name}
-
-    current = source_time(str(doc.woocommerce_modified_at)) if doc.woocommerce_modified_at else None
-    if current and received < current:
-        return {"status": "stale", "order": doc.name}
-
-    updates = {
-        "woocommerce_status": order["woocommerce_status"] or doc.woocommerce_status,
-        "woocommerce_payment_status": order["woocommerce_payment_status"],
-        "woocommerce_payment_method": order["woocommerce_payment_method"] or doc.woocommerce_payment_method,
-        "woocommerce_created_at": doc.woocommerce_created_at or order["woocommerce_created_at"],
-        "woocommerce_modified_at": received,
-    }
-    if doc.woocommerce_payment_status == "Refunded" or (
-        doc.woocommerce_payment_status == "Paid" and updates["woocommerce_payment_status"] == "Unpaid"
-    ):
-        updates["woocommerce_payment_status"] = doc.woocommerce_payment_status
-    if current == received and updates["woocommerce_status"] != doc.woocommerce_status:
-        old_rank = STATUS_SEQUENCE.get(doc.woocommerce_status, -1)
-        new_rank = STATUS_SEQUENCE.get(updates["woocommerce_status"], -1)
-        if new_rank <= old_rank:
-            return {"status": "stale", "order": doc.name}
-
-    if current == received and all(
-        updates[key] == doc.get(key)
-        for key in ("woocommerce_status", "woocommerce_payment_status", "woocommerce_payment_method")
-    ):
-        return {"status": "replay", "order": doc.name}
-
-    # A signed delivery can only update the source fields of the readable WooCommerce order.
-    frappe.db.set_value(ORDER, doc.name, updates)
-    return {"status": "updated", "order": doc.name}
+    status, updates = source_updates(doc, order)
+    if updates:
+        # A signed delivery can only update source fields of the readable WooCommerce order.
+        frappe.db.set_value(ORDER, doc.name, updates)
+    return {"status": status, "order": doc.name}
 
 
 def capture_legacy_merchandise(doc, order):
