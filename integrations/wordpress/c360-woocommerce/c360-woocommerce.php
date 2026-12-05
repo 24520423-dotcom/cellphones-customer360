@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CellphoneS C360 WooCommerce
  * Description: Connects WooCommerce order creation and updates with Frappe C360.
- * Version: 1.1.0
+ * Version: 1.1.1
  */
 
 defined('ABSPATH') || exit;
@@ -57,14 +57,17 @@ add_filter('woocommerce_webhook_payload', function ($payload, $resource, $order_
         $explicit_payment = (bool) $order->get_meta('_c360_payment_confirmed_at');
         $gateway_transaction = $order->get_payment_method() !== 'cod'
             && $order->get_date_paid() && $order->get_transaction_id();
-        $payload['c360_payment_confirmed'] = $explicit_payment || (bool) $gateway_transaction;
+        $payload['c360_payment_confirmed'] = (float) $order->get_total() > 0
+            && ($explicit_payment || (bool) $gateway_transaction);
     }
     return $payload;
 }, 10, 4);
 
 add_action('woocommerce_payment_complete', function ($order_id) {
     $order = wc_get_order($order_id);
-    if ($order) {
+    // COD requires the staff collection action. WooCommerce can also call
+    // payment_complete at checkout for zero-total COD orders.
+    if ($order && $order->get_payment_method() !== 'cod' && (float) $order->get_total() > 0) {
         c360_woocommerce_record_payment($order);
     }
 });
@@ -78,7 +81,7 @@ function c360_woocommerce_record_payment($order) {
 
 add_filter('woocommerce_order_actions', function ($actions, $order = null) {
     $order = $order ?: ($GLOBALS['theorder'] ?? null);
-    if ($order instanceof WC_Order && $order->get_payment_method() === 'cod'
+    if ($order instanceof WC_Order && $order->get_payment_method() === 'cod' && (float) $order->get_total() > 0
         && $order->has_status(['processing', 'completed', 'on-hold'])
         && !$order->get_meta('_c360_payment_confirmed_at')) {
         $actions['c360_confirm_cod'] = 'C360 Mobile: Xác nhận đã thu tiền COD';
@@ -87,7 +90,8 @@ add_filter('woocommerce_order_actions', function ($actions, $order = null) {
 }, 10, 2);
 
 add_action('woocommerce_order_action_c360_confirm_cod', function ($order) {
-    if ($order->get_payment_method() === 'cod' && $order->has_status(['processing', 'completed', 'on-hold'])
+    if ($order->get_payment_method() === 'cod' && (float) $order->get_total() > 0
+        && $order->has_status(['processing', 'completed', 'on-hold'])
         && current_user_can('edit_shop_order', $order->get_id())) {
         c360_woocommerce_record_payment($order);
     }

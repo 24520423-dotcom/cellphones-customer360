@@ -9766,3 +9766,79 @@ index 0000000..5197486
 +    expect(activity.cards).toContainEqual(['Net Loyalty spending in period', -20_000_000, 'money'])
 +  })
 +})
+
+From 01a853708fdf86ccc5e268582ca660bfe80e43d6 Mon Sep 17 00:00:00 2001
+From: CellphoneS C360 <release@example.test>
+Date: Sat, 5 Dec 2026 09:08:51 +0000
+Subject: [PATCH] feat: filter orders needing WooCommerce reconciliation
+
+---
+ .../Customer360/CustomerWorklist.vue          | 20 ++++++++++++++-----
+ 1 file changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/frontend/src/components/Customer360/CustomerWorklist.vue b/frontend/src/components/Customer360/CustomerWorklist.vue
+index bff1b23..2343c5c 100644
+--- a/frontend/src/components/Customer360/CustomerWorklist.vue
++++ b/frontend/src/components/Customer360/CustomerWorklist.vue
+@@ -19,7 +19,7 @@
+       <template v-else>
+         <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
+           <FormControl
+-            v-for="[key, label, type, field] in config.controls"
++            v-for="[key, label, type, field] in controls"
+             :key="key"
+             v-model="filters[key]"
+             :label="__(label)"
+@@ -39,12 +39,12 @@
+           <table class="w-full text-left text-sm">
+             <thead class="bg-surface-gray-2">
+               <tr>
+-                <th v-for="[key, label] in config.columns" :key="key" scope="col" class="p-3">{{ __(label) }}</th>
++                <th v-for="[key, label] in columns" :key="key" scope="col" class="p-3">{{ __(label) }}</th>
+               </tr>
+             </thead>
+             <tbody>
+               <tr v-for="row in items.data.items" :key="row.name" class="border-t border-outline-gray-2">
+-                <template v-for="[key, , format] in config.columns" :key="key">
++                <template v-for="[key, , format] in columns" :key="key">
+                   <th v-if="key === 'name'" scope="row" class="whitespace-nowrap p-3 font-medium">
+                     <a class="c360-link hover:underline" :href="deskRecord(row.name)">{{ row.name }}</a>
+                   </th>
+@@ -78,7 +78,7 @@
+ <script setup>
+ import { customerError } from '@/components/Customer360/errors'
+ import { Badge, Button, FormControl, createResource } from 'frappe-ui'
+-import { reactive, ref } from 'vue'
++import { computed, reactive, ref } from 'vue'
+ import { RouterLink, useRoute } from 'vue-router'
+ import { formatDate, formatVND, statusTheme } from '@/components/Customer360/format'
+ 
+@@ -92,6 +92,7 @@ const configs = {
+       ['search', 'Order ID or customer', 'text'],
+       ['status', 'Order status', 'select', 'order_status'],
+       ['channel', 'Sales channel', 'select', 'sales_channel'],
++      ['reconciliation', 'WooCommerce reconciliation', 'select', 'reconciliation'],
+       ['from_date', 'From date', 'date'],
+       ['to_date', 'To date', 'date'],
+     ],
+@@ -141,10 +142,19 @@ const access = createResource({
+   },
+ })
+ 
++const controls = computed(() => config.controls.filter(([key]) =>
++  key !== 'reconciliation' || access.data?.filters?.reconciliation?.length,
++))
++const columns = computed(() => items.data?.items?.some((row) => row.reconciliation_status)
++  ? [...config.columns, ['reconciliation_status', 'WooCommerce reconciliation', 'badge']]
++  : config.columns)
++
+ function options(field) {
+   return [
+     { label: __('All'), value: '' },
+-    ...(access.data?.filters[field] || []).map((value) => ({ label: __(value), value })),
++    ...(access.data?.filters[field] || []).map((value) => ({
++      label: value === 'attention' ? __('Needs attention') : __(value), value,
++    })),
+   ]
+ }
+ 

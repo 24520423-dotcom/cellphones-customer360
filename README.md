@@ -6,6 +6,8 @@ Hệ thống CRM phục vụ nhân viên CellphoneS quản lý hồ sơ khách h
 
 Loyalty hỗ trợ thu hồi điểm khi ghi nhận hoàn tiền toàn bộ trong CRM, đối chiếu số dư âm và tính lại hạng theo chi tiêu ròng. [Nghiệp vụ Loyalty và quy trình hoàn nguyên](docs/integration/loyalty.md) · [Minh chứng và kết quả kiểm thử](evidence/loyalty-refund/README.md)
 
+Customer Order hiển thị trạng thái nguồn WooCommerce bên cạnh workflow CRM, ghi lịch sử nhân viên xác nhận và hỗ trợ lọc đơn cần đối soát. [Quy tắc đối soát và API](docs/integration/woocommerce.md#đối-soát-trạng-thái-đơn) · [Minh chứng kiểm thử](evidence/woocommerce-reconciliation/README.md)
+
 ## 1. Mục tiêu và phạm vi
 
 - Tận dụng chức năng có sẵn của Frappe CRM: Leads, Deals, Contacts, Tasks, Notes và các chức năng quản lý CRM liên quan.

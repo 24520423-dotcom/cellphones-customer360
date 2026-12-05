@@ -25,6 +25,7 @@ LINKED = ("Created", "Linked")
 MAX_BODY = 512_000
 MONEY = re.compile(r"[0-9]{1,12}(?:\.[0-9]{1,2})?")
 WOO_STATUS = re.compile(r"[a-z0-9][a-z0-9-]{0,69}")
+PAYMENT_METHODS = {"cod": "COD", "bacs": "Direct"}
 STATUS_SEQUENCE = {
     "pending": 0, "on-hold": 1, "processing": 2, "completed": 3,
     "cancelled": 4, "refunded": 5,
@@ -156,7 +157,7 @@ def map_order(payload):
         "order_date": created.date().isoformat(),
         "sales_channel": "Website",
         "order_status": "Draft",
-        "payment_method": "COD" if method == "cod" else None,
+        "payment_method": PAYMENT_METHODS.get(method),
         "payment_status": "Unpaid",
         "fulfillment_method": fulfillment,
         "items": items,
@@ -432,17 +433,21 @@ def source_updates(current, order):
     }
     if payment == "Refunded" or (payment == "Paid" and updates["woocommerce_payment_status"] == "Unpaid"):
         updates["woocommerce_payment_status"] = payment
-    if modified == received and updates["woocommerce_status"] != status:
-        old_rank = STATUS_SEQUENCE.get(status, -1)
-        new_rank = STATUS_SEQUENCE.get(updates["woocommerce_status"], -1)
-        if new_rank <= old_rank:
-            return "stale", {}
-
     if modified == received:
-        # Same-second deliveries may advance status or payment. Other edits need a newer timestamp.
-        updates["woocommerce_payment_method"] = current.get("woocommerce_payment_method")
-        if updates["woocommerce_status"] == status and updates["woocommerce_payment_status"] == payment:
-            return "replay", {}
+        old_method = current.get("woocommerce_payment_method")
+        new_status = updates["woocommerce_status"]
+        status_regressed = new_status != status and STATUS_SEQUENCE.get(new_status, -1) <= STATUS_SEQUENCE.get(status, -1)
+        if status_regressed:
+            updates["woocommerce_status"] = status
+        if old_method and old_method != updates["woocommerce_payment_method"]:
+            # Same-second deliveries cannot associate a payment with a different captured method.
+            updates["woocommerce_payment_method"] = old_method
+            if updates["woocommerce_payment_status"] != "Refunded":
+                updates["woocommerce_payment_status"] = payment
+        if (updates["woocommerce_status"], updates["woocommerce_payment_status"], updates["woocommerce_payment_method"]) == (
+            status, payment, old_method
+        ):
+            return ("stale" if status_regressed else "replay"), {}
 
     return "updated", updates
 

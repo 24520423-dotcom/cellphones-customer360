@@ -59,9 +59,35 @@ Hoàn nguyên commit ứng dụng, triển khai lại mã trước đó, xóa ca
 | Tên, điện thoại và email trong billing | Customer Intake với nguồn Website. Yêu cầu tên và ít nhất một kênh liên hệ hợp lệ. |
 | Ngày tạo tại cửa hàng | Ngày đơn theo phần ngày trong `date_created`. |
 | Trạng thái và giờ nguồn | Các trường WooCommerce ghi trạng thái đơn, thanh toán, phương thức và mốc giờ UTC. Sự kiện gửi lại hoặc đến trễ giữ nguyên trạng thái mới hơn. |
-| `cod` | COD. Cổng khác cần chọn phương thức trong Frappe. Tất cả đơn mới bắt đầu ở Draft/Unpaid. |
+| `cod`, `bacs` | Lần lượt ánh xạ sang COD và Direct. Với phương thức khác, nhân viên xác định phương thức trong Frappe. Tất cả đơn mới bắt đầu ở Draft/Unpaid. |
 | Shipping lines | Pickup nếu mọi dòng dùng local pickup. Có dòng giao hàng thì dùng Delivery; không có dòng thì để trống. |
 | SKU, tên, số lượng, `line_items[].total` | SKU hoặc product ID khi thiếu SKU. Đơn giá bằng tiền hàng sau chiết khấu, trước thuế, chia số lượng. Thành tiền của dòng nhập lấy trực tiếp từ WooCommerce và dùng độ chính xác tiền tệ của site. |
 | `total` | WooCommerce Grand Total, gồm các khoản ở cấp đơn như phí vận chuyển và thuế. Total Amount của C360 vẫn là tổng các dòng sản phẩm. |
 
 Customer Intake tiếp tục xử lý hồ sơ cần xác minh. Webhook có chữ ký cập nhật các trường nguồn WooCommerce. Quy trình giao nhận, thanh toán và Loyalty trong CRM dùng trạng thái nghiệp vụ Customer Order. Với COD, tác vụ **C360 Mobile: Xác nhận đã thu tiền COD** trên đơn WooCommerce gửi xác nhận thu tiền.
+
+## Đối soát trạng thái đơn
+
+Customer Order trong Desk hiển thị **WooCommerce Reconciliation** khi có WooCommerce Reference. Phần này đặt trạng thái nguồn cạnh trạng thái CRM, nêu việc cần xử lý và hiển thị lần xác nhận gần nhất. Danh sách **Orders** trong CRM có bộ lọc **WooCommerce reconciliation → Needs attention** bao gồm các đơn Needs Reconciliation và Conflict mà người dùng được quyền đọc.
+
+| Dữ liệu nguồn và CRM | Cách đối soát |
+| --- | --- |
+| Đơn mới, Processing hoặc Completed, chưa có căn cứ thanh toán | Đơn mới vào Draft/Unpaid. `date_paid` và trạng thái đơn WooCommerce có thể chỉ phản ánh quy trình xử lý. Nhân viên xác nhận giao hàng hoặc nhận tại cửa hàng bằng workflow CRM. |
+| COD với `c360_payment_confirmed = true` | Plugin sử dụng thao tác xác nhận đã thu tiền của nhân viên. Sau khi CRM xác nhận đơn, người có quyền chọn **Confirm Payment** và nhập lý do. Thao tác chỉ đổi thanh toán thành Paid. |
+| Trả thẳng | WooCommerce `bacs` được nhận diện là **Direct**. Cần căn cứ thanh toán trong payload có chữ ký để đề xuất Paid. WooCommerce local bật COD. BACS và cheque đang tắt. |
+| Trả góp hoặc phương thức WooCommerce khác | Nhân viên chọn Installment trong quy trình CRM khi nghiệp vụ phù hợp, để Pending trong lúc chờ kết quả và ghi Paid khi đã xác nhận thanh toán đầy đủ. Khoản vay được duyệt chưa đủ căn cứ chuyển Paid. Local chưa có cổng trả góp. Phương thức nguồn chưa nhận diện được cần nhân viên xem xét. |
+| Nguồn Cancelled, tiền chưa thu và CRM cho phép hủy | **Confirm Cancellation** chạy workflow CRM. Nếu nguồn hoặc CRM đã xác nhận thanh toán, phải xem xét nghĩa vụ hoàn tiền. Đơn Completed dùng luồng sau bán, hoàn tiền theo quy trình. |
+| Nguồn Refunded, CRM Paid | **Confirm Refund** ghi nhận hoàn tiền toàn bộ đã được xác nhận và kích hoạt Reverse Earn qua hook Loyalty. |
+| Nguồn Refunded, CRM chưa ghi Paid | **Review Discrepancy** lưu kết quả đối chiếu chứng từ. Trạng thái Conflict vẫn hiển thị để nhân viên theo dõi. CRM giữ nguyên thanh toán và sổ điểm. |
+| CRM Refunded, nguồn chưa cập nhật | **Review Discrepancy** lưu xác nhận đã đối chiếu tình trạng hiện tại. CRM không gửi lệnh hoàn tiền hoặc đổi trạng thái sang WooCommerce. |
+| Nguồn gửi trạng thái không nhận diện được hoặc căn cứ và phương thức không khớp | **Conflict** yêu cầu xem xét thủ công. |
+
+Webhook có cùng mốc giây có thể bổ sung căn cứ Paid cho phương thức đang lưu trong khi CRM giữ trạng thái nguồn đã tiến xa hơn. CRM giữ phương thức đã ghi nhận nếu hai payload trong cùng giây đưa ra phương thức khác nhau. Sự kiện cũ hơn không thể hạ Paid hoặc Refunded.
+
+`GET cellphones_c360.api.order_reconciliation.get_order_reconciliation` nhận `order_id` và trả trạng thái hiện tại, thao tác được phép, mã kiểm tra trạng thái và lần đối soát gần nhất. `POST cellphones_c360.api.order_reconciliation.confirm_order_reconciliation` nhận `order_id`, `action` (`payment`, `cancellation`, `refund` hoặc `review`), `expected_state` và `reason`. API so sánh lại trạng thái trong transaction, lưu bằng workflow Customer Order và ghi trạng thái nguồn, CRM trước/sau, người thực hiện, thời gian và lý do trong **Version**. Gửi lại cùng xác nhận không ghi Version trùng. Nếu dữ liệu liên quan thay đổi, CRM đánh giá lại và yêu cầu tải trạng thái mới. API danh sách `orders.list_orders` nhận `reconciliation=attention` cho bộ lọc.
+
+Các quyền Customer Order hiện có áp dụng cho xác nhận. Operations chỉ có thể xác nhận hủy từ panel khi đơn do mình phụ trách và điều kiện hủy hợp lệ. Các hành động thanh toán hoặc hoàn tiền cần quyền sửa trường tương ứng. Tài khoản webhook tiếp tục cập nhật các trường nguồn được phép.
+
+### Hoàn nguyên phần đối soát
+
+Sao lưu database, các file ứng dụng, plugin WordPress và gói frontend trước khi triển khai. Bản phát hành thay đổi DocType Customer Order, patch native và plugin. Nếu hoàn nguyên, phục hồi đúng các file sao lưu, đồng bộ lại Customer Order, phục hồi frontend, xóa cache và khởi động lại Frappe. Giữ trạng thái đơn, Version đối soát và các giao dịch Loyalty đã ghi nhận. Đối chiếu các đơn đang dở dang trước khi xác nhận thêm nghiệp vụ.

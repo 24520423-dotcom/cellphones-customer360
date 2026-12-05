@@ -126,6 +126,11 @@ class CustomerOrder(Document):
             frappe.throw(_("Confirm the order before proceeding with payment or fulfillment."))
         if self.order_status == "Cancelled" and self.payment_status == "Paid":
             frappe.throw(_("Record the refund before cancelling a paid order."))
+        if (
+            self.order_status == "Cancelled" and self.has_value_changed("order_status")
+            and self.get("woocommerce_payment_status") == "Paid" and self.payment_status != "Refunded"
+        ):
+            frappe.throw(_("Confirm the refund obligation for the WooCommerce payment before cancelling the order."))
         if self.order_status == "Completed" and (
             self.has_value_changed("order_status") or self.has_value_changed("fulfillment_status")
             or self.has_value_changed("fulfillment_method")
