@@ -28,9 +28,9 @@ if not record or record.active or not record.source_id or not record.company_id 
 
 # Serialize requests before searching the reference. A concurrent update may
 # result in a serialization failure. WordPress retries that request.
-record.write({'x_studio_c360_webhook_guard': not record.x_studio_c360_webhook_guard})
+record.write({'x_studio_khoa_xu_ly_webhook': not record.x_studio_khoa_xu_ly_webhook})
 leads = env['crm.lead'].with_context(active_test=False, mail_create_nosubscribe=True)
-existing = leads.search([('x_studio_c360_website_ref', '=', reference)], limit=2)
+existing = leads.search([('x_studio_ma_yeu_cau_website', '=', reference)], limit=2)
 if len(existing) > 1:
     raise UserError('C360: duplicate website reference')
 if not existing:
@@ -46,7 +46,7 @@ if not existing:
         'company_id': record.company_id.id,
         'team_id': record.team_id.id or False,
         'user_id': record.user_id.id,
-        'x_studio_c360_website_ref': reference,
-        'x_studio_c360_interested_product': product,
-        'x_studio_c360_marketing_consent': consent,
+        'x_studio_ma_yeu_cau_website': reference,
+        'x_studio_san_pham_quan_tam': product,
+        'x_studio_dong_y_tiep_thi': consent,
     })

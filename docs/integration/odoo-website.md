@@ -22,25 +22,25 @@ Dùng tài khoản riêng có API key giới hạn thời hạn. Cấp quyền �
 ## 2. Cấu hình Studio cho tư vấn
 
 1. Bật **Leads** trong CRM. Chọn công ty, người phụ trách, nhóm bán hàng nếu dùng và nguồn UTM `Website CellphoneS` (`utm.source`).
-2. Thêm các trường sau trên **Lead** (`crm.lead`). Đối chiếu tên kỹ thuật trong Developer Mode.
+2. Đối chiếu bốn trường đã tạo trên **Lead** (`crm.lead`) với tên kỹ thuật do Studio sinh trong database Education.
 
    | Nhãn | Tên kỹ thuật | Kiểu |
    | --- | --- | --- |
-   | Mã yêu cầu website | `x_studio_c360_website_ref` | Text một dòng / Char |
-   | Sản phẩm quan tâm | `x_studio_c360_interested_product` | Text một dòng / Char |
-   | Đồng ý tiếp thị | `x_studio_c360_marketing_consent` | Checkbox / Boolean |
-   | Khóa xử lý webhook | `x_studio_c360_webhook_guard` | Checkbox / Boolean, mặc định False |
+   | Mã yêu cầu website | `x_studio_ma_yeu_cau_website` | Text một dòng / Char |
+   | Sản phẩm quan tâm | `x_studio_san_pham_quan_tam` | Text một dòng / Char |
+   | Đồng ý tiếp thị | `x_studio_dong_y_tiep_thi` | Checkbox / Boolean |
+   | Khóa xử lý webhook | `x_studio_khoa_xu_ly_webhook` | Checkbox / Boolean, mặc định False |
 
 3. Tạo Lead kỹ thuật **C360 Website Webhook**. Gán nguồn UTM, công ty, người phụ trách và nhóm nếu dùng. Để trống mã yêu cầu website, lưu rồi **Archive** Lead. Ghi lại ID số. Điều chỉnh các rule CRM sẵn có nếu chúng phản ứng với mọi thay đổi trên Lead kỹ thuật.
 4. Tạo Automation Rule **C360 Website Consultation**, model **Lead** (`crm.lead`), trigger **On webhook** hoặc **On webhook event**. Nhập `model.browse(ID_LEAD_KY_THUAT)` ở **Target Record**, thay phần giữ chỗ bằng ID số. Để **Apply on** trống. Thêm đúng một action **Execute Code** với nội dung [consultation-studio.py](../../integrations/odoo/consultation-studio.py). Tắt **Log Calls** khi nhận thông tin khách. Lưu URL webhook vào cấu hình riêng của WordPress vì URL chứa mã truy cập. [Odoo 20 Studio Automation Rules](https://www.odoo.com/documentation/20.0/applications/studio/automated_actions.html) · [Odoo 20 webhook controller](https://raw.githubusercontent.com/odoo/odoo/20.0/addons/base_automation/controllers/main.py)
 
 | Form WordPress | Odoo Lead |
 | --- | --- |
-| `source_record_id` dạng `wp:<UUID>` | `x_studio_c360_website_ref`. Tìm cả Lead đã archive trước khi tạo. |
+| `source_record_id` dạng `wp:<UUID>` | `x_studio_ma_yeu_cau_website`. Tìm cả Lead đã archive trước khi tạo. |
 | `customer_name`, `phone_number`, `email` | `contact_name`, `phone` chuẩn hóa `+84`, `email_from` viết thường |
-| `interested_product` | `x_studio_c360_interested_product` và tiêu đề `name` |
+| `interested_product` | `x_studio_san_pham_quan_tam` và tiêu đề `name` |
 | `consultation_note` | `description`, mã hóa ký tự HTML và giữ xuống dòng |
-| `marketing_consent` | `x_studio_c360_marketing_consent`, mặc định False |
+| `marketing_consent` | `x_studio_dong_y_tiep_thi`, mặc định False |
 | Nguồn website | `type=lead`. Lấy `source_id`, `company_id`, `team_id` và `user_id` từ Lead kỹ thuật. |
 
 Giữ shortcode `[c360_consultation_form]` và thuộc tính `product_id`. Form có nonce, honeypot, giới hạn 10 lượt/IP với thời hạn một giờ kể từ lần đếm gần nhất. Bỏ qua cache toàn trang cho mọi trang có form để mỗi lần mở có UUID riêng. Website báo tiếp nhận sau khi lưu vào hàng đợi. Sau khi webhook trả `status=ok`, đối chiếu Lead trong Odoo theo mã yêu cầu.

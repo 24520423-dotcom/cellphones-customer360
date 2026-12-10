@@ -14,7 +14,7 @@ Ngày kiểm thử tại XAMPP là **10/12/2026**. WordPress sau kiểm tra báo
 | K09/K10 · Contact và đơn trùng | Mô phỏng liên hệ đã có với số định dạng khác, Contact mới, trường hợp nhiều Contact khớp, và mất phản hồi sau khi tạo đơn. Kết quả là dùng lại đúng Contact, tạo được Contact mới theo dữ liệu đã chuẩn hóa, dừng khi trùng và gửi lại cùng mã giữ một báo giá. |
 | K09/K10 · COD | COD ở processing có ngày paid nhưng thiếu xác nhận thu tiền được xuất là chưa thu. Thêm xác nhận thu tiền cập nhật đúng cùng báo giá ở trạng thái nháp. |
 | K09/K10 · Lỗi dữ liệu và API | Mô phỏng SKU thiếu trước bước tạo Contact, sai kiểu trường Studio, chênh số tiền dòng và HTTP 401. Tất cả được phát hiện; 401 dừng để sửa thông tin xác thực. Kiểm tra HTTPS thật `/json/2/res.partner/fields_get` khi thiếu Bearer trả 401. |
-| K11 · PHP và Studio | Lint PHP và parse cú pháp Python thành công. Chạy mã Studio với ORM mô phỏng để kiểm tra mapping, mã hóa HTML, từ chối UUID sai và tìm lại Lead đã archive. Còn bước chạy Automation Rule trên database thật. |
+| K11 · PHP và Studio | Lint PHP và kiểm thử WordPress/WooCommerce mô phỏng đạt khi chạy lại sau đổi tên trường. ORM mô phỏng xác nhận đúng bốn trường Studio, khóa trước khi tra UUID, dùng lại Lead đã archive, từ chối nhiều Lead cùng UUID và từ chối UUID sai. Còn bước chạy Automation Rule trên database thật. |
 
 Tái lập kiểm thử WordPress bằng PHP CLI. Script dùng bảng MySQL tạm theo kết nối và chặn HTTP ra ngoài.
 
@@ -24,11 +24,11 @@ Tái lập kiểm thử WordPress bằng PHP CLI. Script dùng bảng MySQL tạ
 
 ## Kịch bản nghiệm thu trên Odoo Education
 
-**Trạng thái hiện tại: chờ cấu hình Studio, quyền tài khoản tích hợp và dữ liệu thử đã được duyệt.** `/doc` yêu cầu đăng nhập. Chưa gửi form, đơn hàng hoặc yêu cầu ghi dữ liệu lên Odoo Education. Dùng dữ liệu giả và định danh có tiền tố TEST để lọc khi đối soát.
+**Trạng thái hiện tại.** Bốn trường Studio trên Lead đã được tạo. Luồng tư vấn chờ cấu hình Inbound Webhook và duyệt dữ liệu thử. Luồng đơn hàng chờ tạo trường Studio trên Sales Order và cấp quyền tài khoản tích hợp. Hai luồng gửi từ WordPress đang tắt. Dùng dữ liệu giả và định danh có tiền tố TEST để lọc khi đối soát.
 
 | Mã | Thao tác thực hiện | Bằng chứng đạt |
 | --- | --- | --- |
-| K11-01 | Bật luồng tư vấn theo [hướng dẫn](../integration/odoo-website.md). Mở form từ trang sản phẩm, kiểm tra tự điền. Gửi tên, số Việt Nam hợp lệ, email, ghi chú và lựa chọn đồng ý tiếp thị. | WordPress báo đã nhận, hàng đợi `synced`. Odoo CRM có đúng một Lead mang UUID, đúng nguồn Website CellphoneS và đúng các trường. |
+| K11-01 | Bật luồng tư vấn theo [hướng dẫn](../integration/odoo-website.md). Mở form từ trang sản phẩm, kiểm tra tự điền. Gửi tên, số Việt Nam hợp lệ, email, ghi chú và lựa chọn đồng ý tiếp thị. | WordPress báo đã nhận, hàng đợi `synced`. Odoo CRM có đúng một Lead với UUID ở `x_studio_ma_yeu_cau_website`, đúng nguồn Website CellphoneS và đúng giá trị sản phẩm, ghi chú, đồng ý tiếp thị. |
 | K11-02 | Với đích thử được duyệt, gửi lại cùng payload tư vấn và UUID qua chính webhook từ môi trường kiểm thử, hai lần tuần tự và hai lần đồng thời. Giữ URL bí mật ở cấu hình cục bộ. | Tất cả lần gửi hợp lệ cuối cùng đối chiếu cùng một Lead, kể cả khi Lead đã archive. |
 | K11-03 | Xác nhận trường JSON-2, dùng một SKU đã đối chiếu, đặt thử đơn COD. Nếu có coupon hoặc phí vận chuyển, ghi giá trước giảm và sau giảm. | WordPress có đơn. Odoo Sales có báo giá nháp cùng mã, đúng Contact, SKU, số lượng, đơn giá, giảm giá, tổng và COD chưa thu. |
 | K11-04 | Tạo một đơn thử bằng thông tin của một Contact đã có hoặc hồ sơ thử được quản trị viên duyệt, nhập số điện thoại bằng dạng khác như `090…` và `+8490…`. | Cùng ID Contact trong báo giá, không sinh thêm bản ghi theo email hoặc điện thoại. |
