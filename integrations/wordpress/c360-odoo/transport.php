@@ -130,9 +130,9 @@ class C360_Odoo_API {
             'res.currency' => array( 'name', 'rounding' ),
             'sale.order' => array(
                 'partner_id', 'order_line', 'client_order_ref', 'origin', 'company_id', 'pricelist_id', 'currency_id', 'amount_total', 'state',
-                'x_studio_c360_wc_total', 'x_studio_c360_wc_discount', 'x_studio_c360_wc_fingerprint',
-                'x_studio_c360_wc_gateway', 'x_studio_c360_wc_gateway_title', 'x_studio_c360_wc_paid', 'x_studio_c360_wc_paid_at',
-                'x_studio_c360_wc_status',
+                'x_studio_khoa_ong_bo_on_hang', 'x_studio_tong_woocommerce', 'x_studio_giam_gia_woocommerce', 'x_studio_dau_vet_oi_chieu_on',
+                'x_studio_ma_cong_thanh_toan', 'x_studio_ten_cong_thanh_toan', 'x_studio_woocommerce_a_ghi_nhan_thu_tien', 'x_studio_thoi_iem_woocommerce_ghi_nhan_thu_tien',
+                'x_studio_trang_thai_woocommerce',
             ),
             'sale.order.line' => array( 'order_id', 'product_id', 'name', 'product_uom_qty', 'price_unit', 'discount', 'tax_ids', 'price_subtotal', 'price_total' ),
         );
@@ -140,26 +140,25 @@ class C360_Odoo_API {
             'sale.order' => array(
                 'order_line' => 'one2many:sale.order.line',
                 'partner_id' => 'many2one:res.partner',
-                'x_studio_c360_wc_total' => 'float',
-                'x_studio_c360_wc_discount' => 'float',
-                'x_studio_c360_wc_fingerprint' => 'char',
-                'x_studio_c360_wc_gateway' => 'char',
-                'x_studio_c360_wc_gateway_title' => 'char',
-                'x_studio_c360_wc_paid' => 'boolean',
-                'x_studio_c360_wc_paid_at' => 'datetime',
-                'x_studio_c360_wc_status' => 'char',
+                'x_studio_khoa_ong_bo_on_hang' => 'char',
+                'x_studio_tong_woocommerce' => 'float',
+                'x_studio_giam_gia_woocommerce' => 'float',
+                'x_studio_dau_vet_oi_chieu_on' => 'char',
+                'x_studio_ma_cong_thanh_toan' => 'char',
+                'x_studio_ten_cong_thanh_toan' => 'char',
+                'x_studio_woocommerce_a_ghi_nhan_thu_tien' => 'boolean',
+                'x_studio_thoi_iem_woocommerce_ghi_nhan_thu_tien' => 'datetime',
+                'x_studio_trang_thai_woocommerce' => 'char',
             ),
             'sale.order.line' => array( 'product_id' => 'many2one:product.product', 'tax_ids' => 'many2many:account.tax' ),
         );
         $cached = get_transient( $this->schema_cache );
         $signature = hash( 'sha256', wp_json_encode( array( $fields, $types ) ) );
-        if ( ! $refresh && is_array( $cached ) && $signature === ( $cached['signature'] ?? null ) ) {
-            return (bool) $cached['mobile'];
+        if ( ! $refresh && $signature === $cached ) {
+            return;
         }
-        $mobile = false;
         foreach ( $fields as $model => $required ) {
-            $requested = 'res.partner' === $model ? array_merge( $required, array( 'mobile' ) ) : $required;
-            $schema = $this->call( $model, 'fields_get', array( 'allfields' => $requested, 'attributes' => array( 'type', 'relation' ) ) );
+            $schema = $this->call( $model, 'fields_get', array( 'allfields' => $required, 'attributes' => array( 'type', 'relation' ) ) );
             foreach ( $required as $field ) {
                 if ( empty( $schema[ $field ]['type'] ) ) {
                     throw new C360_Odoo_Sync_Error( "missing_field:$model.$field" );
@@ -170,11 +169,26 @@ class C360_Odoo_API {
                     throw new C360_Odoo_Sync_Error( "wrong_field_type:$model.$field" );
                 }
             }
-            if ( 'res.partner' === $model ) {
-                $mobile = 'char' === ( $schema['mobile']['type'] ?? '' );
+        }
+        set_transient( $this->schema_cache, $signature, 15 * MINUTE_IN_SECONDS );
+    }
+
+    public function verify_order_access() {
+        $permissions = array(
+            'res.partner' => array( 'read', 'create' ),
+            'res.country' => array( 'read' ),
+            'product.product' => array( 'read' ),
+            'product.pricelist' => array( 'read' ),
+            'res.currency' => array( 'read' ),
+            'sale.order' => array( 'read', 'create', 'write' ),
+            'sale.order.line' => array( 'read', 'create' ),
+        );
+        foreach ( $permissions as $model => $operations ) {
+            foreach ( $operations as $operation ) {
+                if ( true !== $this->call( $model, 'has_access', array( 'operation' => $operation ) ) ) {
+                    throw new C360_Odoo_Sync_Error( "missing_model_access:$model/$operation" );
+                }
             }
         }
-        set_transient( $this->schema_cache, array( 'signature' => $signature, 'mobile' => $mobile ), 15 * MINUTE_IN_SECONDS );
-        return $mobile;
     }
 }

@@ -30,8 +30,10 @@ add_action( 'admin_post_c360_odoo_check_schema', function () {
     }
     check_admin_referer( 'c360_odoo_check_schema' );
     try {
-        ( new C360_Odoo_API() )->verify_order_schema( true );
-        $result = 'schema_ok';
+        $api = new C360_Odoo_API();
+        $api->verify_order_schema( true );
+        $api->verify_order_access();
+        $result = 'schema_and_access_ok';
     } catch ( C360_Odoo_Sync_Error $error ) {
         $result = $error->reason;
     }
@@ -56,7 +58,7 @@ function c360_odoo_admin_page() {
         <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
             <input type="hidden" name="action" value="c360_odoo_check_schema">
             <?php wp_nonce_field( 'c360_odoo_check_schema' ); ?>
-            <button class="button" type="submit">Kiểm tra trường JSON-2</button>
+            <button class="button" type="submit">Kiểm tra trường và quyền JSON-2</button>
         </form>
         <?php if ( isset( $_GET['c360_check'] ) && is_string( $_GET['c360_check'] ) ) : ?>
             <p role="status"><?php echo esc_html( wp_unslash( $_GET['c360_check'] ) ); ?></p>

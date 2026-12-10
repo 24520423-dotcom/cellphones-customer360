@@ -105,70 +105,46 @@ function c360_odoo_payment_values( $order ) {
     }
     $paid = $confirmed && (float) $order->get_total() > 0;
     return array(
-        'x_studio_c360_wc_gateway' => $order->get_payment_method() ?: false,
-        'x_studio_c360_wc_gateway_title' => wp_strip_all_tags( $order->get_payment_method_title() ) ?: false,
-        'x_studio_c360_wc_paid' => (bool) $paid,
-        'x_studio_c360_wc_paid_at' => $paid ? gmdate( 'Y-m-d H:i:s', $confirmed ) : false,
-        'x_studio_c360_wc_status' => $order->get_status(),
+        'x_studio_ma_cong_thanh_toan' => $order->get_payment_method() ?: false,
+        'x_studio_ten_cong_thanh_toan' => wp_strip_all_tags( $order->get_payment_method_title() ) ?: false,
+        'x_studio_woocommerce_a_ghi_nhan_thu_tien' => (bool) $paid,
+        'x_studio_thoi_iem_woocommerce_ghi_nhan_thu_tien' => $paid ? gmdate( 'Y-m-d H:i:s', $confirmed ) : false,
+        'x_studio_trang_thai_woocommerce' => $order->get_status(),
     );
 }
 
-function c360_odoo_partner_id( C360_Odoo_API $api, WC_Order $order, $has_mobile ) {
+function c360_odoo_partner_id( C360_Odoo_API $api, WC_Order $order ) {
     $email = strtolower( trim( $order->get_billing_email() ) );
-    $phone = c360_odoo_normalize_phone( $order->get_billing_phone() );
-    $name = trim( $order->get_formatted_billing_full_name() );
-    if ( ( '' !== $email && ! is_email( $email ) ) || ( '' === $email && '' === $phone ) || '' === $name ) {
-        throw new C360_Odoo_Sync_Error( 'invalid_billing_identity' );
+    if ( ! is_email( $email ) ) {
+        throw new C360_Odoo_Sync_Error( 'invalid_billing_email' );
     }
-
-    $terms = array();
-    if ( $email ) {
-        $terms[] = array( 'email', '=ilike', addcslashes( $email, '\\%_' ) );
-    }
-    if ( $phone ) {
-        // Match digits through formatting in older records, then check the complete normalized number.
-        $pattern = '%' . implode( '%', str_split( substr( $phone, 3 ) ) ) . '%';
-        $terms[] = array( 'phone', '=like', $pattern );
-        if ( $has_mobile ) {
-            $terms[] = array( 'mobile', '=like', $pattern );
-        }
-    }
-    $partner_fields = array( 'id', 'email', 'phone', 'active' );
-    if ( $has_mobile ) {
-        $partner_fields[] = 'mobile';
-    }
-    $domain = array_merge( array_fill( 0, count( $terms ) - 1, '|' ), $terms );
-    $candidates = $api->search( 'res.partner', $domain, $partner_fields, 101, array( 'active_test' => false ) );
+    // Search through surrounding whitespace in existing records, then compare the full normalized email.
+    $domain = array( array( 'email', 'ilike', addcslashes( $email, '\\%_' ) ) );
+    $candidates = $api->search( 'res.partner', $domain, array( 'id', 'email', 'active' ), 101, array( 'active_test' => false ) );
     if ( count( $candidates ) > 100 ) {
         throw new C360_Odoo_Sync_Error( 'too_many_partner_matches' );
     }
-    $matches = array();
-    foreach ( $candidates as $candidate ) {
-        $stored_email = strtolower( trim( (string) ( $candidate['email'] ?? '' ) ) );
-        $stored_phones = array_filter( array_map( 'c360_odoo_normalize_phone',
-            array( $candidate['phone'] ?? '', $candidate['mobile'] ?? '' ) ) );
-        $email_matches = $email && $email === $stored_email;
-        $phone_matches = $phone && in_array( $phone, $stored_phones, true );
-        if ( ! $email_matches && ! $phone_matches ) {
-            continue;
-        }
-        if ( empty( $candidate['active'] ) || ( $email && $stored_email && ! $email_matches )
-            || ( $phone && $stored_phones && ! $phone_matches ) ) {
-            throw new C360_Odoo_Sync_Error( 'conflicting_partner_identity' );
-        }
-        $matches[] = (int) $candidate['id'];
-    }
+    $matches = array_values( array_filter( $candidates, static function ( $candidate ) use ( $email ) {
+        return $email === strtolower( trim( (string) ( $candidate['email'] ?? '' ) ) );
+    } ) );
     if ( count( $matches ) > 1 ) {
         throw new C360_Odoo_Sync_Error( 'multiple_partner_matches' );
     }
     if ( $matches ) {
-        return $matches[0];
+        if ( empty( $matches[0]['active'] ) ) {
+            throw new C360_Odoo_Sync_Error( 'archived_partner_email' );
+        }
+        return (int) $matches[0]['id'];
     }
 
+    $name = trim( $order->get_formatted_billing_full_name() );
+    if ( '' === $name ) {
+        throw new C360_Odoo_Sync_Error( 'missing_billing_name' );
+    }
     $values = array(
         'name' => $name,
-        'email' => $email ?: false,
-        'phone' => $phone ?: false,
+        'email' => $email,
+        'phone' => c360_odoo_normalize_phone( $order->get_billing_phone() ) ?: false,
         'street' => $order->get_billing_address_1() ?: false,
         'street2' => $order->get_billing_address_2() ?: false,
         'city' => $order->get_billing_city() ?: false,
@@ -211,7 +187,7 @@ function c360_odoo_order_lines( WC_Order $order ) {
         $net = (float) $item->get_total();
         if ( 'line_item' === $kind ) {
             $product = $item->get_product();
-            $sku = $product ? trim( (string) $product->get_sku( 'edit' ) ) : '';
+            $sku = $product ? (string) $product->get_sku( 'edit' ) : '';
             $quantity = (float) $item->get_quantity();
             $subtotal = (float) $item->get_subtotal();
             if ( $quantity <= 0 || $subtotal < 0 || $net < 0 || $subtotal < $net ) {
@@ -310,13 +286,16 @@ function c360_odoo_money_matches( $left, $right, $rounding ) {
         && round( (float) $left / $rounding ) === round( (float) $right / $rounding );
 }
 
-function c360_odoo_reconcile_order_lines( C360_Odoo_API $api, $order_id, array $lines, $rounding ) {
+function c360_odoo_reconcile_order_lines( C360_Odoo_API $api, $order_id, array $lines, $rounding, array $commands ) {
     $remote = $api->search( 'sale.order.line', array( array( 'order_id', '=', $order_id ) ),
-        array( 'product_uom_qty', 'price_subtotal', 'price_total' ), count( $lines ) + 1 );
+        array( 'product_id', 'product_uom_qty', 'price_subtotal', 'price_total' ), count( $lines ) + 1 );
     if ( count( $remote ) !== count( $lines ) ) {
         throw new C360_Odoo_Sync_Error( 'reconciliation_line_count' );
     }
     foreach ( $lines as $index => $line ) {
+        if ( $commands && c360_odoo_many2one_id( $remote[ $index ]['product_id'] ) !== $commands[ $index ][2]['product_id'] ) {
+            throw new C360_Odoo_Sync_Error( 'reconciliation_line_product:' . $line['item_id'] );
+        }
         if ( abs( (float) $remote[ $index ]['product_uom_qty'] - $line['quantity'] ) > 0.000001
             || ! c360_odoo_money_matches( $remote[ $index ]['price_subtotal'], $line['net'], $rounding )
             || ! c360_odoo_money_matches( $remote[ $index ]['price_total'], $line['net'] + $line['tax'], $rounding ) ) {
@@ -343,7 +322,12 @@ function c360_odoo_send_order( $job ) {
 
 function c360_odoo_export_order( WC_Order $order, $job ) {
     $api = new C360_Odoo_API();
-    $has_mobile = $api->verify_order_schema();
+    $api->verify_order_schema();
+    $order_number = trim( (string) $order->get_order_number() );
+    if ( '' === $order_number ) {
+        throw new C360_Odoo_Sync_Error( 'missing_woocommerce_order_number' );
+    }
+    $customer_reference = 'WC-' . $order_number;
     $pricelist = (int) c360_odoo_setting( 'PRICELIST_ID' );
     $currency = c360_odoo_order_currency( $api, $order, $pricelist );
     $rounding = (float) $currency['rounding'];
@@ -356,8 +340,19 @@ function c360_odoo_export_order( WC_Order $order, $job ) {
     $discount = (float) $order->get_discount_total();
     $fingerprint = hash( 'sha256', wp_json_encode( array( $order->get_currency(), $total, $discount, $economic_lines ) ) );
     $payment = c360_odoo_payment_values( $order );
-    $fields = array_merge( array( 'id', 'state', 'company_id', 'currency_id', 'amount_total', 'x_studio_c360_wc_fingerprint' ), array_keys( $payment ) );
-    $domain = array( array( 'client_order_ref', '=', $job->reference ) );
+    $fields = array_merge( array(
+        'id', 'state', 'company_id', 'currency_id', 'amount_total', 'client_order_ref',
+        'x_studio_khoa_ong_bo_on_hang', 'x_studio_dau_vet_oi_chieu_on',
+    ), array_keys( $payment ) );
+    // Replays use the technical key. Include legacy records and flag unlinked quotations with the public number.
+    $domain = array(
+        '|', '|',
+        array( 'x_studio_khoa_ong_bo_on_hang', '=', $job->reference ),
+        array( 'client_order_ref', '=', $job->reference ),
+        '&',
+        array( 'client_order_ref', '=', $customer_reference ),
+        array( 'x_studio_khoa_ong_bo_on_hang', '=', false ),
+    );
     $existing = $api->search( 'sale.order', $domain, $fields, 2 );
     if ( count( $existing ) > 1 ) {
         throw new C360_Odoo_Sync_Error( 'duplicate_odoo_order_reference' );
@@ -371,16 +366,17 @@ function c360_odoo_export_order( WC_Order $order, $job ) {
             throw new C360_Odoo_Sync_Error( 'woocommerce_line_total_mismatch' );
         }
         $commands = c360_odoo_line_commands( $api, $lines );
-        $partner_id = c360_odoo_partner_id( $api, $order, $has_mobile );
+        $partner_id = c360_odoo_partner_id( $api, $order );
         $remote_id = $api->create( 'sale.order', $payment + array(
             'partner_id' => $partner_id,
             'company_id' => $api->company,
             'pricelist_id' => $pricelist,
-            'client_order_ref' => $job->reference,
-            'origin' => 'WooCommerce #' . $order->get_order_number(),
-            'x_studio_c360_wc_total' => $total,
-            'x_studio_c360_wc_discount' => $discount,
-            'x_studio_c360_wc_fingerprint' => $fingerprint,
+            'client_order_ref' => $customer_reference,
+            'origin' => 'WooCommerce #' . $order_number,
+            'x_studio_khoa_ong_bo_on_hang' => $job->reference,
+            'x_studio_tong_woocommerce' => $total,
+            'x_studio_giam_gia_woocommerce' => $discount,
+            'x_studio_dau_vet_oi_chieu_on' => $fingerprint,
             'order_line' => $commands,
         ) );
         c360_odoo_save_order_id( $job, $remote_id );
@@ -391,13 +387,19 @@ function c360_odoo_export_order( WC_Order $order, $job ) {
     }
     $record = $existing[0];
     $remote_id = (int) $record['id'];
+    $remote_key = $record['x_studio_khoa_ong_bo_on_hang'] ?? false;
+    $remote_reference = $record['client_order_ref'] ?? false;
+    $legacy = ! $created && ! $remote_key && $job->reference === $remote_reference;
+    if ( ! $legacy && ( $job->reference !== $remote_key || $customer_reference !== $remote_reference ) ) {
+        throw new C360_Odoo_Sync_Error( 'odoo_order_reference_requires_review' );
+    }
     if ( ! $created ) {
         if ( $job->remote_id && (int) $job->remote_id !== $remote_id ) {
             throw new C360_Odoo_Sync_Error( 'saved_odoo_order_id_changed' );
         }
         c360_odoo_save_order_id( $job, $remote_id );
     }
-    if ( $fingerprint !== $record['x_studio_c360_wc_fingerprint'] ) {
+    if ( $fingerprint !== $record['x_studio_dau_vet_oi_chieu_on'] ) {
         throw new C360_Odoo_Sync_Error( 'order_changed_after_sync' );
     }
     if ( ( $created && 'draft' !== $record['state'] ) || c360_odoo_many2one_id( $record['company_id'] ) !== $api->company
@@ -405,7 +407,10 @@ function c360_odoo_export_order( WC_Order $order, $job ) {
         || ! c360_odoo_money_matches( $record['amount_total'], $total, $rounding ) ) {
         throw new C360_Odoo_Sync_Error( 'reconciliation_order_values' );
     }
-    c360_odoo_reconcile_order_lines( $api, $remote_id, $lines, $rounding );
+    if ( ! $created && ! $legacy && 'draft' === $record['state'] ) {
+        $commands = c360_odoo_line_commands( $api, $lines );
+    }
+    c360_odoo_reconcile_order_lines( $api, $remote_id, $lines, $rounding, $commands ?? array() );
     $updates = array_diff_assoc( $payment, array_intersect_key( $record, $payment ) );
     if ( $updates && true !== $api->call( 'sale.order', 'write', array( 'ids' => array( $remote_id ), 'vals' => $updates ) ) ) {
         throw new C360_Odoo_Sync_Error( 'payment_metadata_unverified', true );
