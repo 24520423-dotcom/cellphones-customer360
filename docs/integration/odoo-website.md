@@ -82,6 +82,19 @@ Plugin tạo báo giá `draft` cùng các dòng trong một yêu cầu. Thanh to
 
 ## 4. Cấu hình WordPress và chuyển luồng
 
+### XAMPP hiện tại · Chỉ bật tư vấn
+
+Automation Rule **C360 Website Consultation** đang dùng model `crm.lead` và Lead kỹ thuật đã archive ID 27, với **Target Record** là `model.browse(27)`. Bốn trường Lead trong mục 2 đã có trên database Education. Rule phản hồi `status=ok` trong lần thử Postman do quản trị viên thực hiện, với Lead ID 28.
+
+1. Mở `C:\xampp\c360-odoo-webhook.secret` bằng Notepad. Dán nguyên URL HTTPS của Inbound Webhook trên một dòng và lưu. Tệp nằm ngoài `htdocs` và repository Git, với quyền đọc giới hạn cho tài khoản máy, quản trị viên và SYSTEM. Khi thay URL, chỉnh tệp này trực tiếp.
+2. `wp-config.php` đọc tệp bí mật ở mỗi lần nạp WordPress. URL hợp lệ của đúng tenant Odoo bật `C360_ODOO_CONSULTATION_ENABLED`. `C360_ODOO_ORDERS_ENABLED` được đặt thành `false`. Khi tư vấn Odoo bật, cả khách và người đã đăng nhập dùng handler Odoo của shortcode hiện có. Luồng Frappe tiếp tục phục vụ đơn WooCommerce.
+3. Mở [form tư vấn](http://localhost:8080/shopdongho/dang-ky-tu-van-san-pham/) và gửi dữ liệu giả có nhãn TEST. Trong **Công cụ → C360 Odoo**, sao chép mã `wp:<UUID>`. Trạng thái `synced` nghĩa là webhook trả HTTP 200 và `status=ok`. Studio trả trạng thái xử lý, nên cột ID Odoo của mục tư vấn có thể hiện dấu gạch.
+4. Trong **Odoo CRM → Leads**, thêm bộ lọc **Mã yêu cầu website bằng** UUID trên. Đối chiếu đúng một Lead và kiểm tra loại Lead, nguồn website, tên, điện thoại chuẩn hóa `+84`, email, sản phẩm, ghi chú và đồng ý tiếp thị. Nếu Lead đã archive, dùng bộ lọc bản ghi đã lưu trữ để tìm.
+5. Nếu hàng đợi báo `retry`, đợi thời điểm **Lần chạy tiếp** hoặc dùng **Thử lại** sau khi xử lý nguyên nhân. Cùng UUID được giữ qua mọi lần thử. Với site ít truy cập, gọi `http://localhost:8080/shopdongho/wp-cron.php` sau khi tác vụ đến hạn. Hàng đợi xử lý ở lượt WP-Cron tiếp theo, theo lịch mỗi phút.
+6. Để quay lại tư vấn Frappe, lưu tệp bí mật ở trạng thái trống. Lần nạp WordPress tiếp theo sẽ dùng lại handler Frappe hiện có. Các mục đang chờ vẫn nằm trong hàng đợi Odoo để đối soát.
+
+### Cấu hình tổng quát cho môi trường khác
+
 Đặt cấu hình trước dòng nạp WordPress trong `wp-config.php` hoặc trong tệp cấu hình riêng ngoài webroot được nạp từ đó. Cấp URL webhook và API key qua cấu hình riêng có giới hạn quyền đọc.
 
 ```php

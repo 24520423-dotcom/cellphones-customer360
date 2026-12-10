@@ -24,7 +24,23 @@ Tái lập kiểm thử WordPress bằng PHP CLI. Script dùng bảng MySQL tạ
 
 ## Kịch bản nghiệm thu trên Odoo Education
 
-**Trạng thái hiện tại.** Bốn trường Studio trên Lead đã được tạo. Luồng tư vấn chờ cấu hình Inbound Webhook và duyệt dữ liệu thử. Luồng đơn hàng chờ tạo trường Studio trên Sales Order và cấp quyền tài khoản tích hợp. Hai luồng gửi từ WordPress đang tắt. Dùng dữ liệu giả và định danh có tiền tố TEST để lọc khi đối soát.
+**Trạng thái hiện tại.** Luồng tư vấn đang gửi sang Automation Rule **C360 Website Consultation** với Target Record `model.browse(27)`. Bài thử Postman trước triển khai của quản trị viên trả `status=ok` và tạo Lead ID 28. Luồng đơn Odoo đang tắt và chờ tạo trường Studio trên Sales Order, cấp quyền tài khoản tích hợp.
+
+### Kiểm thử thực tế luồng tư vấn ngày 10/12/2026
+
+Dữ liệu giả **TEST C360 WordPress**, mã `wp:3fc66dca-1b52-4d91-8a9b-f00d40b9e8ca`. Giờ trong bảng dùng múi giờ UTC+7.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| Chuyển handler | WordPress xác nhận chỉ handler tư vấn Odoo đăng ký cho khách và người đã đăng nhập. Cờ đơn Odoo tắt, hàng đợi đơn rỗng. |
+| Gửi form thật · 19:25:51 | Trang form trả HTTP 200, POST qua handler WordPress chuyển về `c360_form=success`. Hàng đợi có một mục `pending` mang UUID trên. |
+| Phản hồi webhook và mô phỏng mất phản hồi · 19:26:34 | Lần gửi thật tới Odoo trả HTTP 200 và `status=ok`. Bộ lọc chỉ trong tiến trình thử mô phỏng WordPress mất phản hồi cho đúng UUID thử. Hàng đợi chuyển `retry`, ghi `transport:consultation` và giữ payload. |
+| Gửi lại form với cùng UUID | WordPress tiếp nhận lại và vẫn có đúng một mục cho UUID trên. |
+| WP-Cron thử lại · 19:28:33 | Lần gửi thứ hai chuyển cùng mục sang `synced`, số lần thử là 2, mã lỗi trống và payload đã được xóa. |
+
+Đối chiếu bản ghi trực tiếp trong **Odoo CRM → Leads** bằng bộ lọc **Mã yêu cầu website bằng** UUID trên, theo [hướng dẫn triển khai](../integration/odoo-website.md#4-cấu-hình-wordpress-và-chuyển-luồng). Phản hồi webhook khi đồng bộ chỉ chứa trạng thái, nên ID 28 của phép thử Postman là bằng chứng riêng.
+
+### Kịch bản kiểm thử và demo
 
 | Mã | Thao tác thực hiện | Bằng chứng đạt |
 | --- | --- | --- |

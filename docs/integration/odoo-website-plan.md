@@ -22,4 +22,4 @@
 
 Đã sửa `home` và `siteurl` sang `http://localhost:8080/shopdongho`, cập nhật URL của logo hiện có và hai font trong Global Styles (post 424). Các tài nguyên trên cổng 8080 trả HTTP 200. MariaDB XAMPP đã được khởi động lại với cấu hình cũ sau khi tiến trình dừng. WordPress vào chế độ bảo trì ngắn và bản kiểm tra sau đó báo phiên bản 7.2. WooCommerce, child theme, ID trang chủ và số lượng sản phẩm/danh mục giữ kết quả kiểm kê.
 
-Plugin Odoo được cài và kích hoạt, bảng `wp_c360_odoo_queue` có 0 mục sau triển khai và đã lên lịch WP-Cron. Hai cờ Odoo đang tắt. Hai webhook WooCommerce Frappe vẫn có trạng thái Active. Hướng dẫn hoàn tất cấu hình và chuyển luồng nằm ở [odoo-website.md](odoo-website.md).
+Plugin Odoo được cài và kích hoạt, bảng `wp_c360_odoo_queue` có lịch xử lý WP-Cron. Sau khi quản trị viên cấu hình Inbound Webhook và lưu URL vào tệp bí mật cục bộ, WordPress đã chuyển riêng form tư vấn sang Odoo. Luồng đơn Odoo ở trạng thái tắt và hai webhook WooCommerce Frappe vẫn có trạng thái Active. Xem [hướng dẫn cấu hình](odoo-website.md) và [kết quả chạy thực tế](../testing/odoo-website-validation.md).
